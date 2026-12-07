@@ -1,0 +1,68 @@
+package com.stoicstrides.exercitium.data.backup
+
+import android.content.Context
+import android.net.Uri
+import com.stoicstrides.exercitium.BuildConfig
+import com.stoicstrides.exercitium.data.settings.SettingsRepository
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class BackupManager(
+    context: Context,
+    private val settings: SettingsRepository,
+) {
+    private val resolver = context.applicationContext.contentResolver
+
+    fun suggestedFileName(now: LocalDateTime = LocalDateTime.now()): String =
+        "Exercitium-backup-" + now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".json"
+
+    /** Writes a full backup to [uri] (chosen by the person through the system file picker). */
+    suspend fun writeTo(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val backup = BackupFile(
+                appVersion = BuildConfig.VERSION_NAME,
+                createdAtMillis = now,
+                settings = settings.current().copy(lastBackupAtMillis = now),
+                data = BackupData(),
+            )
+            val text = BackupCodec.encode(backup)
+            val out = resolver.openOutputStream(uri, "wt") ?: error("Could not open the file for writing")
+            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            settings.update { it.copy(lastBackupAtMillis = now) }
+        }
+    }
+
+    /** Reads and checks a backup without changing anything. */
+    suspend fun read(uri: Uri): Result<DecodeResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val input = resolver.openInputStream(uri) ?: error("Could not open the file")
+            val bytes = input.use { stream ->
+                val buffer = stream.readBytes()
+                require(buffer.size <= MAX_BYTES) { "That file is too large to be an Exercitium backup" }
+                buffer
+            }
+            BackupCodec.decode(bytes.toString(Charsets.UTF_8))
+        }
+    }
+
+    /** Replaces everything on this phone with the backup's contents. */
+    suspend fun restore(backup: BackupFile): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            settings.update { current ->
+                val restoredLast = listOfNotNull(
+                    current.lastBackupAtMillis,
+                    backup.createdAtMillis.takeIf { it > 0 },
+                ).maxOrNull()
+                backup.settings.copy(lastBackupAtMillis = restoredLast)
+            }
+            // Later stages restore the database here, inside one transaction.
+        }
+    }
+
+    private companion object {
+        const val MAX_BYTES = 200 * 1024 * 1024
+    }
+}

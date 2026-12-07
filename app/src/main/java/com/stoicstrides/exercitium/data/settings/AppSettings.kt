@@ -1,0 +1,33 @@
+package com.stoicstrides.exercitium.data.settings
+
+import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
+import com.stoicstrides.exercitium.domain.units.DistanceUnit
+import com.stoicstrides.exercitium.domain.units.GymWeightUnit
+import kotlinx.serialization.Serializable
+
+enum class ThemeFamily { DARK_ACADEMIA, CANDY_PINK }
+
+enum class DarkModePref { SYSTEM, LIGHT, DARK }
+
+enum class BackupReminder(val days: Int?) { OFF(null), WEEKLY(7), MONTHLY(30) }
+
+/**
+ * Per-phone settings. Every field has a default so older backups and older installs always load.
+ */
+@Serializable
+data class AppSettings(
+    val themeFamily: ThemeFamily = ThemeFamily.DARK_ACADEMIA,
+    val darkMode: DarkModePref = DarkModePref.SYSTEM,
+    val bodyWeightUnit: BodyWeightUnit = BodyWeightUnit.STONE_POUNDS,
+    val gymWeightUnit: GymWeightUnit = GymWeightUnit.KILOGRAMS,
+    val distanceUnit: DistanceUnit = DistanceUnit.KILOMETRES,
+    val backupReminder: BackupReminder = BackupReminder.OFF,
+    val lastBackupAtMillis: Long? = null,
+)
+
+/** True when the optional reminder is on and the last backup is older than its interval. */
+fun AppSettings.backupDue(nowMillis: Long): Boolean {
+    val days = backupReminder.days ?: return false
+    val last = lastBackupAtMillis ?: return true
+    return nowMillis - last >= days * 24L * 60 * 60 * 1000
+}

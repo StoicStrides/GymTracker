@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original mark: a dumbbell under a serif-style bar, in parchment. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- bar -->
+    <path android:fillColor="#EADBC0" android:pathData="M36,52.5h36v3h-36z" />
+    <!-- left plates -->
+    <path android:fillColor="#EADBC0" android:pathData="M33,42h5a1.5,1.5 0,0 1,1.5 1.5v21a1.5,1.5 0,0 1,-1.5 1.5h-5a1.5,1.5 0,0 1,-1.5 -1.5v-21a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path android:fillColor="#EADBC0" android:pathData="M27,46h3.5a1.5,1.5 0,0 1,1.5 1.5v13a1.5,1.5 0,0 1,-1.5 1.5h-3.5a1.5,1.5 0,0 1,-1.5 -1.5v-13a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <!-- right plates -->
+    <path android:fillColor="#EADBC0" android:pathData="M70,42h5a1.5,1.5 0,0 1,1.5 1.5v21a1.5,1.5 0,0 1,-1.5 1.5h-5a1.5,1.5 0,0 1,-1.5 -1.5v-21a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path android:fillColor="#EADBC0" android:pathData="M77.5,46h3.5a1.5,1.5 0,0 1,1.5 1.5v13a1.5,1.5 0,0 1,-1.5 1.5h-3.5a1.5,1.5 0,0 1,-1.5 -1.5v-13a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <!-- small ultraviolet star above -->
+    <path android:fillColor="#A88BFF" android:pathData="M54,32l1.6,4.2l4.4,0.2l-3.4,2.8l1.2,4.3l-3.8,-2.5l-3.8,2.5l1.2,-4.3l-3.4,-2.8l4.4,-0.2z" />
+</vector>

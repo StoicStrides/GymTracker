@@ -1,0 +1,113 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Work out version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            NAME="${GITHUB_REF_NAME#v}"
+          else
+            NAME="$(cat VERSION)-build.${GITHUB_RUN_NUMBER}"
+          fi
+          # Version codes only ever go up, so a newer build always installs over an older one.
+          echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "Version $NAME (code $((100 + GITHUB_RUN_NUMBER)))"
+
+      - name: Load signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.EXERCITIUM_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.EXERCITIUM_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/exercitium.p12"
+            echo "EXERCITIUM_KEYSTORE_PATH=$RUNNER_TEMP/exercitium.p12" >> "$GITHUB_ENV"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signing secrets are not set yet, so this build is a compile check only and cannot be installed."
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Unit tests and release build
+        env:
+          EXERCITIUM_KEYSTORE_PASSWORD: ${{ secrets.EXERCITIUM_KEYSTORE_PASSWORD }}
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          testReleaseUnitTest assembleRelease
+          -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+
+      - name: Check the APK asks for no internet access
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}aapt2" dump permissions "$APK" | tee permissions.txt
+          if grep -Eq 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE)' permissions.txt; then
+            echo "::error::The merged manifest requests network access. A library added it; remove it in AndroidManifest.xml."
+            exit 1
+          fi
+          {
+            echo "### Exercitium $VERSION_NAME"
+            echo ""
+            echo "Signed: $SIGNED"
+            echo ""
+            echo "Permissions in the final APK:"
+            echo '```'
+            cat permissions.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rename APK
+        if: env.SIGNED == 'true'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Exercitium-${VERSION_NAME}.apk"
+
+      - name: Upload APK
+        if: env.SIGNED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Exercitium-${{ env.VERSION_NAME }}
+          path: dist/*.apk
+          retention-days: 30
+
+      - name: Publish release for tags
+        if: env.SIGNED == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then ARGS=(--notes-file "$NOTES"); else ARGS=(--notes "Exercitium ${VERSION_NAME}"); fi
+          gh release create "$GITHUB_REF_NAME" dist/*.apk --prerelease --title "Exercitium ${VERSION_NAME}" "${ARGS[@]}"
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: app/build/reports/
+          retention-days: 7
