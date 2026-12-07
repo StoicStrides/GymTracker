@@ -12,7 +12,7 @@ Every push is built by GitHub Actions (`.github/workflows/build.yml`):
 - fails if the final APK asks for any network permission;
 - signs the APK with the release key from the repository secrets
   `EXERCITIUM_KEYSTORE_BASE64` and `EXERCITIUM_KEYSTORE_PASSWORD`;
-- publishes a GitHub release with the APK for tags named `v*`.
+- on main, publishes a GitHub release once per version when `release-notes/v<VERSION>.md` exists.
 
 Without those secrets the build is a compile check only.
 
