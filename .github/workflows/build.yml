@@ -26,6 +26,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric downloads Android's runtime for tests; caching it avoids failures when Maven Central is slow.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
       - name: Work out version
         run: |
           NAME="$(tr -d '[:space:]' < VERSION)-build.${GITHUB_RUN_NUMBER}"
