@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
 
 /** Current time, refreshed every frame while something runs (once a second with reduced motion). */
 @Composable
-private fun rememberNow(running: Boolean): Long {
+internal fun rememberNow(running: Boolean): Long {
     val reduced = Ex.reducedMotion
     val now by produceState(System.currentTimeMillis(), running, reduced) {
         value = System.currentTimeMillis()

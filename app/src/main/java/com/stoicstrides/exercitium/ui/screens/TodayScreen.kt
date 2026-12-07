@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ fun TodayScreen(
     gymVm: GymViewModel,
     onBackup: () -> Unit,
     onOpenWorkout: (Long) -> Unit,
+    onStartWorkout: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
     val active by gymVm.activeWorkout.collectAsStateWithLifecycle()
@@ -64,30 +66,12 @@ fun TodayScreen(
                 )
             }
         } else {
-            ExCard(title = "Start a workout") {
-                if (routines.isEmpty()) {
-                    MutedText("Make a routine in the Routines tab, or start an empty workout and add exercises as you go.")
-                }
-                routines.forEach { r ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.routine.name, style = Ex.type.body, color = c.text)
-                            MutedText("${r.exerciseCount} ${if (r.exerciseCount == 1) "exercise" else "exercises"}")
-                        }
-                        ExButton(
-                            "Start",
-                            enabled = r.exerciseCount > 0,
-                            onClick = { gymVm.startWorkout(r.routine.id, settings.gymWeightUnit, onOpenWorkout) },
-                        )
-                    }
-                }
-                ExButton(
-                    "Empty workout",
-                    onClick = { gymVm.startWorkout(null, settings.gymWeightUnit, onOpenWorkout) },
-                    kind = ButtonKind.Secondary,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ExButton(
+                "Start workout",
+                onClick = onStartWorkout,
+                icon = Icons.Filled.PlayArrow,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+            )
         }
 
         ExCard(title = "Recent workouts") {

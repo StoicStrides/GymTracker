@@ -70,8 +70,11 @@ fun ExerciseEditDialog(
     var type by remember { mutableStateOf(initial?.type ?: ExerciseType.WEIGHT_REPS) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var showNotes by remember { mutableStateOf(!initial?.notes.isNullOrBlank()) }
+    var pace by remember { mutableStateOf(initial?.targetSecPerRep?.let { com.stoicstrides.exercitium.domain.units.Units.formatNumber(it, 1) } ?: "") }
+    val paceValue = com.stoicstrides.exercitium.domain.units.Units.parseDecimal(pace)
+    val paceValid = pace.isBlank() || (paceValue != null && paceValue > 0)
     var confirmRemove by remember { mutableStateOf(false) }
-    val valid = name.isNotBlank()
+    val valid = name.isNotBlank() && paceValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -120,6 +123,19 @@ fun ExerciseEditDialog(
                     }
                 }
                 if (typeLocked) MutedText("The type is fixed once the exercise has been logged.")
+                if (type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS) {
+                    OutlinedTextField(
+                        value = pace,
+                        onValueChange = { pace = it },
+                        label = { Text("Target pace, seconds per rep (optional)") },
+                        supportingText = { Text("A set faster than this gets a warning.") },
+                        isError = !paceValid,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        textStyle = Ex.type.body.copy(color = c.text),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (showNotes) {
                     OutlinedTextField(
                         value = notes,
@@ -141,7 +157,15 @@ fun ExerciseEditDialog(
                 enabled = valid,
                 onClick = {
                     val base = initial ?: Exercise()
-                    onSave(base.copy(name = name.trim(), type = type, notes = notes.trim().ifBlank { null }))
+                    val keepsPace = type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS
+                    onSave(
+                        base.copy(
+                            name = name.trim(),
+                            type = type,
+                            notes = notes.trim().ifBlank { null },
+                            targetSecPerRep = if (keepsPace && pace.isNotBlank()) paceValue else null,
+                        ),
+                    )
                 },
             ) { Text("Save", style = Ex.type.label) }
         },

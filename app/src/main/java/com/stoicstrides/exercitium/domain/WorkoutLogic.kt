@@ -103,10 +103,26 @@ object WorkoutLogic {
         return done to active.size
     }
 
-    /** "60 kg × 8", "12 reps", "1:30", "5 km in 28:30". */
+    /** Seconds per rep, when the set was timed. */
+    fun secondsPerRep(set: WorkoutSet): Double? {
+        val d = set.durationSec ?: return null
+        val r = set.reps ?: return null
+        return if (d > 0 && r > 0) d.toDouble() / r else null
+    }
+
+    /** True when the set was faster than the exercise's target pace. */
+    fun tooFast(set: WorkoutSet, targetSecPerRep: Double?): Boolean {
+        val pace = secondsPerRep(set) ?: return false
+        return targetSecPerRep != null && targetSecPerRep > 0 && pace < targetSecPerRep
+    }
+
+    private fun timed(set: WorkoutSet): String =
+        set.durationSec?.takeIf { it > 0 }?.let { " · ${Units.formatDuration(it)}" } ?: ""
+
+    /** "60 kg × 8 · 0:42", "12 reps", "1:30", "5 km in 28:30". */
     fun summary(type: ExerciseType, set: WorkoutSet, gym: GymWeightUnit, distance: DistanceUnit): String = when (type) {
-        ExerciseType.WEIGHT_REPS -> "${Units.formatGymWeight(set.weightKg ?: 0.0, gym)} × ${set.reps ?: 0}"
-        ExerciseType.REPS -> "${set.reps ?: 0} reps"
+        ExerciseType.WEIGHT_REPS -> "${Units.formatGymWeight(set.weightKg ?: 0.0, gym)} × ${set.reps ?: 0}${timed(set)}"
+        ExerciseType.REPS -> "${set.reps ?: 0} reps${timed(set)}"
         ExerciseType.TIME -> Units.formatDuration(set.durationSec ?: 0)
         ExerciseType.DISTANCE_TIME ->
             "${Units.formatDistanceNumber(set.distanceM ?: 0.0, distance)} ${Units.distanceSymbol(distance)} in " +

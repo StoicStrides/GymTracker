@@ -15,7 +15,11 @@ import com.stoicstrides.exercitium.data.db.WorkoutExerciseRow
 import com.stoicstrides.exercitium.data.db.WorkoutSet
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.domain.SetField
+import com.stoicstrides.exercitium.domain.FocusLogic
+import com.stoicstrides.exercitium.domain.FocusStep
+import com.stoicstrides.exercitium.domain.SetInfo
 import com.stoicstrides.exercitium.timers.CountdownKind
+import com.stoicstrides.exercitium.timers.TimerMath
 import com.stoicstrides.exercitium.timers.TimerController
 import com.stoicstrides.exercitium.domain.WorkoutLogic
 import com.stoicstrides.exercitium.domain.units.DistanceUnit
@@ -181,6 +185,83 @@ class WorkoutViewModel(
                 if (next != null && settings.autoRest) timers.startRest(settings.restSeconds, workoutId)
             }
         }
+    }
+
+    // ---- Focused flow ----
+
+    private val currentExercise = MutableStateFlow<Long?>(null)
+    private val askingSet = MutableStateFlow<Long?>(null)
+
+    /** The one step the focused screen shows. Null while loading. */
+    val focus: StateFlow<FocusStep?> = combine(state, timers.state, currentExercise, askingSet) { st, t, cur, ask ->
+        (st as? WorkoutState.Ready)?.ui?.let { FocusLogic.step(it.exercises, it.sets, t, cur, ask) }
+    }.stateIn(viewModelScope, sharing, null)
+
+    /** Picks the exercise to do next. A finished exercise gets one more set. */
+    fun chooseExercise(workoutExerciseId: Long, unit: GymWeightUnit) {
+        viewModelScope.launch {
+            val we = repo.dao.workoutExercise(workoutExerciseId) ?: return@launch
+            if (we.status != com.stoicstrides.exercitium.data.db.ExerciseStatus.ACTIVE) repo.setSkipped(we.id, false)
+            if (repo.dao.setsFor(we.id).none { !it.isDone }) repo.addSet(we.id, defaultWeightKg(unit))
+            currentExercise.value = we.id
+        }
+    }
+
+    /** Back to "What's next?" without doing anything. */
+    fun pickAnotherExercise() {
+        currentExercise.value = FocusLogic.PICK
+    }
+
+    /** Starts timing a set: count-up for reps and distance, countdown for timed exercises. */
+    fun startSet(info: SetInfo) {
+        if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()
+        currentExercise.value = info.row.entry.id
+        if (info.row.exerciseType == com.stoicstrides.exercitium.data.db.ExerciseType.TIME) {
+            timers.startCountdown(CountdownKind.SET, info.row.exerciseName, info.set.durationSec ?: 0, info.set.id, workoutId)
+        } else {
+            timers.startStopwatch(info.set.id, workoutId)
+        }
+    }
+
+    /**
+     * Stops the set's timer. Reps and distance sets then ask for the count; a timed set
+     * stopped early keeps the time actually held and is ticked.
+     */
+    fun stopSet(info: SetInfo, settings: AppSettings) {
+        val t = timers.state.value
+        viewModelScope.launch {
+            val cd = t.countdown
+            if (t.stopwatch?.setId == info.set.id) {
+                timers.finishStopwatch()
+                askingSet.value = info.set.id
+            } else if (cd != null && cd.kind == CountdownKind.SET && cd.setId == info.set.id) {
+                val held = ((cd.totalMs - TimerMath.remainingMs(cd, System.currentTimeMillis())) / 1000).toInt()
+                timers.stopCountdown()
+                repo.editSet(info.set.id) { it.copy(durationSec = held.coerceAtLeast(0)) }
+                tick(info.set.id, settings)
+            }
+        }
+    }
+
+    /** Throws away the running timer for this set. */
+    fun cancelSetTiming(info: SetInfo) {
+        val t = timers.state.value
+        if (t.stopwatch?.setId == info.set.id) timers.cancelStopwatch()
+        val cd = t.countdown
+        if (cd != null && cd.kind == CountdownKind.SET && cd.setId == info.set.id) timers.stopCountdown()
+    }
+
+    /** Saves the reps (or distance) answer, ticks the set and starts the rest. */
+    fun saveSet(setId: Long, settings: AppSettings) {
+        askingSet.value = null
+        tick(setId, settings)
+    }
+
+    /** Undo for a saved set: untick it, cancel the rest and ask again. */
+    fun undoSave(setId: Long) {
+        if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()
+        untick(setId)
+        askingSet.value = setId
     }
 
     fun startSetTimer(set: WorkoutSet) {

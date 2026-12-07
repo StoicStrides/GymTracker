@@ -51,6 +51,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,7 +98,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-private sealed interface WorkoutDialog {
+internal sealed interface WorkoutDialog {
     data class Swap(val workoutExerciseId: Long) : WorkoutDialog
     data object AddExercise : WorkoutDialog
     data class EditExercise(val exerciseId: Long) : WorkoutDialog
@@ -122,16 +124,33 @@ fun WorkoutScreen(
     when (val st = state) {
         WorkoutState.Loading -> Box(Modifier.fillMaxSize().background(Ex.colors.background))
         WorkoutState.Gone -> LaunchedEffect(Unit) { onClose() }
-        is WorkoutState.Ready -> WorkoutContent(
-            ui = st.ui,
-            vm = vm,
-            gymVm = gymVm,
-            settings = settings,
-            selectedId = selectedId,
-            lastTime = lastTime,
-            allExercises = exercises,
-            onClose = onClose,
-        )
+        is WorkoutState.Ready -> {
+            // Active workouts open in the focused flow; Overview shows every exercise and set.
+            var overview by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = overview && st.ui.active) { overview = false }
+            if (st.ui.active && !overview) {
+                FocusWorkout(
+                    ui = st.ui,
+                    vm = vm,
+                    gymVm = gymVm,
+                    settings = settings,
+                    allExercises = exercises,
+                    onClose = onClose,
+                    onOverview = { overview = true },
+                )
+            } else {
+                WorkoutContent(
+                    ui = st.ui,
+                    vm = vm,
+                    gymVm = gymVm,
+                    settings = settings,
+                    selectedId = selectedId,
+                    lastTime = lastTime,
+                    allExercises = exercises,
+                    onClose = if (st.ui.active) ({ overview = false }) else onClose,
+                )
+            }
+        }
     }
 }
 
@@ -245,6 +264,21 @@ private fun WorkoutContent(
         )
     }
 
+    WorkoutDialogHost(dialog, { dialog = it }, ui, vm, gymVm, settings, allExercises, onClose)
+}
+
+@Composable
+internal fun WorkoutDialogHost(
+    dialog: WorkoutDialog?,
+    setDialog: (WorkoutDialog?) -> Unit,
+    ui: WorkoutUi,
+    vm: WorkoutViewModel,
+    gymVm: GymViewModel,
+    settings: AppSettings,
+    allExercises: List<com.stoicstrides.exercitium.data.db.Exercise>,
+    onClose: () -> Unit,
+) {
+    val snacks = LocalSnacks.current
     val unit = settings.gymWeightUnit
     when (val d = dialog) {
         null -> Unit
@@ -253,21 +287,21 @@ private fun WorkoutContent(
             exercises = allExercises,
             excludeIds = ui.exercises.map { it.entry.exerciseId }.toSet(),
             onPick = { id ->
-                dialog = null
+                setDialog(null)
                 vm.swap(d.workoutExerciseId, id, unit)
             },
             onCreate = { e, done -> gymVm.saveExercise(e, done) },
-            onDismiss = { dialog = null },
+            onDismiss = { setDialog(null) },
         )
         WorkoutDialog.AddExercise -> ExercisePickerSheet(
             title = "Add exercise",
             exercises = allExercises,
             onPick = { id ->
-                dialog = null
+                setDialog(null)
                 vm.addExercise(id, unit)
             },
             onCreate = { e, done -> gymVm.saveExercise(e, done) },
-            onDismiss = { dialog = null },
+            onDismiss = { setDialog(null) },
         )
         is WorkoutDialog.EditExercise -> {
             val exercise by produceState<com.stoicstrides.exercitium.data.db.Exercise?>(null, d.exerciseId) {
@@ -277,9 +311,9 @@ private fun WorkoutContent(
                 ExerciseEditDialog(
                     initial = e,
                     typeLocked = true,
-                    onDismiss = { dialog = null },
+                    onDismiss = { setDialog(null) },
                     onSave = { updated ->
-                        dialog = null
+                        setDialog(null)
                         gymVm.saveExercise(updated)
                     },
                 )
@@ -288,15 +322,15 @@ private fun WorkoutContent(
         is WorkoutDialog.Entry -> {
             val set = ui.sets.firstOrNull { it.id == d.setId }
             if (set == null) {
-                dialog = null
+                setDialog(null)
             } else {
                 ValueEntry(
                     set = set,
                     field = d.field,
                     settings = settings,
-                    onDismiss = { dialog = null },
+                    onDismiss = { setDialog(null) },
                     onValue = { v ->
-                        dialog = null
+                        setDialog(null)
                         vm.setValue(set.id, d.field, v)
                     },
                 )
@@ -313,10 +347,10 @@ private fun WorkoutContent(
                     dismissLabel = "Keep going",
                     danger = true,
                     onConfirm = {
-                        dialog = null
+                        setDialog(null)
                         vm.delete(onClose)
                     },
-                    onDismiss = { dialog = null },
+                    onDismiss = { setDialog(null) },
                 )
             } else {
                 ConfirmDialog(
@@ -329,13 +363,13 @@ private fun WorkoutContent(
                     confirmLabel = "Finish",
                     dismissLabel = "Keep going",
                     onConfirm = {
-                        dialog = null
+                        setDialog(null)
                         vm.finish {
                             snacks.show("Workout saved")
                             onClose()
                         }
                     },
-                    onDismiss = { dialog = null },
+                    onDismiss = { setDialog(null) },
                 )
             }
         }
@@ -344,7 +378,7 @@ private fun WorkoutContent(
             onChange = gymVm::updateSettings,
             timers = vm.timers,
             workoutId = ui.workout.id,
-            onDismiss = { dialog = null },
+            onDismiss = { setDialog(null) },
         )
         WorkoutDialog.Delete -> ConfirmDialog(
             title = if (ui.active) "Discard this workout?" else "Delete this workout?",
@@ -352,16 +386,17 @@ private fun WorkoutContent(
             confirmLabel = if (ui.active) "Discard" else "Delete",
             danger = true,
             onConfirm = {
-                dialog = null
+                setDialog(null)
                 vm.delete(onClose)
             },
-            onDismiss = { dialog = null },
+            onDismiss = { setDialog(null) },
         )
     }
 }
 
+
 @Composable
-private fun workoutSubtitle(ui: WorkoutUi): String {
+internal fun workoutSubtitle(ui: WorkoutUi): String {
     val zone = ZoneId.systemDefault()
     val start = Instant.ofEpochMilli(ui.workout.startedAt).atZone(zone)
     if (!ui.active) {
@@ -546,7 +581,7 @@ private fun SwipeableSetRow(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SetRow(
+internal fun SetRow(
     number: Int,
     set: WorkoutSet,
     type: ExerciseType,
@@ -735,7 +770,7 @@ private fun EditorPanel(
 }
 
 @Composable
-private fun FieldStepper(
+internal fun FieldStepper(
     set: WorkoutSet,
     field: SetField,
     settings: AppSettings,
@@ -774,7 +809,7 @@ private fun TimerButton(onClick: () -> Unit) {
 private data class Quad(val value: Double, val text: String, val unit: String, val label: String)
 
 @Composable
-private fun ValueEntry(
+internal fun ValueEntry(
     set: WorkoutSet,
     field: SetField,
     settings: AppSettings,

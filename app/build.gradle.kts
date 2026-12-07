@@ -69,6 +69,11 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    // Migration tests read the exported schemas.
+    sourceSets {
+        getByName("test").assets.srcDir("$projectDir/schemas")
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -108,6 +113,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -25,6 +25,8 @@ data class Exercise(
     val notes: String? = null,
     val archived: Boolean = false,
     val createdAt: Long = 0,
+    /** Optional slowest-safe pace: a set faster than this many seconds per rep gets a warning. */
+    val targetSecPerRep: Double? = null,
 )
 
 @Serializable
@@ -133,4 +135,5 @@ data class WorkoutExerciseRow(
     val exerciseName: String,
     val exerciseType: ExerciseType,
     val exerciseNotes: String?,
+    val exerciseTargetPace: Double? = null,
 )

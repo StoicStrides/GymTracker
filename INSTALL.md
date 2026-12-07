@@ -162,3 +162,22 @@ If any of those stay silent, change the battery setting below and test again.
 - [ ] Timer icon in the editor panel: change the rest length, turn auto-start off and on,
       add and remove a custom timer, start one.
 - [ ] Tap the alert notification: it opens the workout.
+
+## Focused workout checklist (0.4.0)
+
+Make a backup first (Settings → Back up now). This version upgrades the database.
+
+- [ ] After installing, your routines, exercises and past workouts are all still there.
+- [ ] Today → **Start workout** → pick a routine → pick the first exercise.
+- [ ] Set screen: only the weight box and the big timer. Change the weight, tap **START**,
+      then tap **STOP**.
+- [ ] "How many reps?": enter reps. The set time and seconds per rep show. Tap **Save set**, then
+      try **Undo** on the snackbar.
+- [ ] Rest fills the big ring. When it ends (or you tap Skip), the next set appears by itself.
+- [ ] After the last set: "What's next?" with that exercise ticked. Pick the next one.
+- [ ] ⋮ on the set screen → **Edit name, note or pace**: set a target such as 3 seconds per rep.
+      Do a fast set and check the warning appears.
+- [ ] Timed exercise: START counts down, then the set ticks and rest starts. Tapping STOP early keeps
+      the time actually held.
+- [ ] Overview button (list icon): the full list still works. Back returns to the focused screen.
+- [ ] Leave mid-set with Back, then Resume from Today: you're back where you were.
