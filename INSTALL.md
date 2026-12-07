@@ -208,3 +208,11 @@ Back up first (database upgrade).
 - [ ] Manage readings: add "Bone mass" (mass), rename Hydration, hide one, then show it again.
 - [ ] Switch body weight between st & lb and kg: values and goals convert; nothing else changes.
 - [ ] Back up, restore: body readings come back.
+
+## Result sheet import checklist (0.7.0)
+
+- [ ] Aeroplane mode on. Body tab → **Import result sheet** → choose the sample screenshot.
+      Weight 71 kg (11 st 2.5 lb), muscle 46%, fat 20%, hydration 59%, dated 8 Nov 2026, all filled in.
+- [ ] Nothing appears in History until you tap **Save**. Back out instead and check nothing was saved.
+- [ ] **Take a photo** of a real sheet (or the screen). Check the values, correct any that are wrong, and save.
+- [ ] A photo with no readings shows a message, and you can still type the values in.

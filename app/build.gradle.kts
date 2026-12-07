@@ -108,6 +108,9 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 
+    // On-device text recognition with the model bundled in the APK (nothing downloads at runtime).
+    implementation(libs.mlkit.text.recognition)
+
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

@@ -1,6 +1,16 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.stoicstrides.exercitium.data.sheet.SheetReader
+import com.stoicstrides.exercitium.ui.components.ExCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +74,8 @@ private const val DAY_MS = 86_400_000L
 /** Add or edit one dated set of readings. Leave a box empty to skip that reading. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit) {
+fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, importUri: String? = null) {
+    val context = LocalContext.current
     val vm: BodyViewModel = viewModel(factory = BodyViewModel.Factory)
     val measures by vm.measures.collectAsStateWithLifecycle()
     val loaded by vm.entries.collectAsStateWithLifecycle()
@@ -78,7 +89,49 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit) {
     val texts = remember { mutableStateMapOf<Long, String>() }
     var stText by remember { mutableStateOf("") }
     var lbText by remember { mutableStateOf("") }
-    var ready by remember { mutableStateOf(isNew) }
+    var ready by remember { mutableStateOf(isNew && importUri == null) }
+    var importing by remember { mutableStateOf(importUri != null) }
+    var importImage by remember { mutableStateOf<ImageBitmap?>(null) }
+    var notFound by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var importProblem by remember { mutableStateOf<String?>(null) }
+
+    fun fill(values: Map<Long, Double>) {
+        measures.forEach { m ->
+            val v = values[m.id] ?: return@forEach
+            when {
+                m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS -> {
+                    val sp = Units.kgToStonePounds(v)
+                    stText = sp.stone.toString()
+                    lbText = Units.formatNumber(sp.pounds, 1)
+                }
+                m.kind == MeasureKind.MASS && BodyStats.massInLb(unit) -> texts[m.id] = Units.formatNumber(Units.kgToLb(v), 1)
+                else -> texts[m.id] = Units.formatNumber(v, 1)
+            }
+        }
+    }
+
+    // Read the result sheet once. Nothing is saved until Save is tapped.
+    LaunchedEffect(importUri, measures.isNotEmpty()) {
+        if (importUri != null && importing && measures.isNotEmpty()) {
+            try {
+                val bitmap = SheetReader.load(context, Uri.parse(importUri))
+                importImage = bitmap.asImageBitmap()
+                val active = measures.filter { !it.archived }
+                val parsed = SheetReader.read(bitmap, active)
+                parsed.takenAt?.atZone(zone)?.toInstant()?.toEpochMilli()
+                    ?.takeIf { it <= System.currentTimeMillis() }
+                    ?.let { takenAt = it }
+                fill(parsed.values)
+                notFound = active.map { it.id }.toSet() - parsed.values.keys
+                if (parsed.values.isEmpty()) importProblem = "No readings found. Type them in, or try a sharper, straighter photo."
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                importProblem = "Couldn't read that image. You can still type the readings in."
+            }
+            importing = false
+            ready = true
+        }
+    }
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -127,7 +180,11 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(c.background)) {
         TopBar(
-            title = if (isNew) "New reading" else "Edit reading",
+            title = when {
+                importUri != null -> "Check imported reading"
+                isNew -> "New reading"
+                else -> "Edit reading"
+            },
             onBack = onClose,
             actions = {
                 if (!isNew) {
@@ -153,8 +210,13 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit) {
                 )
                 ExButton("Change date", onClick = { picking = true }, kind = ButtonKind.Quiet)
             }
+            if (importUri != null) {
+                ImportPanel(importing, importImage, importProblem)
+            }
             if (ready) {
-                shown.forEach { m -> MeasureField(m, unit, texts, stText, lbText, { stText = it }, { lbText = it }) }
+                shown.forEach { m ->
+                    MeasureField(m, unit, texts, stText, lbText, { stText = it }, { lbText = it }, missing = m.id in notFound)
+                }
                 MutedText("Leave a box empty to skip that reading.")
             }
         }
@@ -222,13 +284,14 @@ private fun MeasureField(
     lbText: String,
     onSt: (String) -> Unit,
     onLb: (String) -> Unit,
+    missing: Boolean = false,
 ) {
     val c = Ex.colors
     val numeric = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) {
         val bad = (stText.isNotBlank() || lbText.isNotBlank()) &&
             (stText.trim().ifBlank { "0" }.toIntOrNull() == null || (lbText.isNotBlank() && (Units.parseDecimal(lbText)?.let { it >= 14 } ?: true)))
-        Text(m.name, style = Ex.type.label, color = c.text)
+        Text(m.name + if (missing && stText.isBlank() && lbText.isBlank()) " \u00b7 not found on the sheet" else "", style = Ex.type.label, color = c.text)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 value = stText, onValueChange = onSt, singleLine = true, isError = bad,
@@ -244,10 +307,14 @@ private fun MeasureField(
     } else {
         val t = texts[m.id].orEmpty()
         val bad = t.isNotBlank() && BodyStats.parse(m, t, unit) == null
-        val support: (@Composable () -> Unit)? = if (bad) {
-            { Text(if (m.kind == MeasureKind.PERCENT) "Enter 0 to 100" else "Enter a number") }
-        } else {
-            null
+        val support: (@Composable () -> Unit)? = when {
+            bad -> {
+                { Text(if (m.kind == MeasureKind.PERCENT) "Enter 0 to 100" else "Enter a number") }
+            }
+            missing && t.isBlank() -> {
+                { Text("Not found on the sheet") }
+            }
+            else -> null
         }
         OutlinedTextField(
             value = t,
@@ -270,5 +337,31 @@ private fun MeasureField(
             textStyle = Ex.type.body.copy(color = c.text),
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/** The photo beside the values, so each one can be checked before saving. */
+@Composable
+private fun ImportPanel(importing: Boolean, image: ImageBitmap?, problem: String?) {
+    val c = Ex.colors
+    ExCard {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = "Your result sheet",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(220.dp),
+            )
+        }
+        if (importing) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(color = c.accent, modifier = Modifier.height(24.dp))
+                Text("Reading the sheet\u2026", style = Ex.type.body, color = c.text)
+            }
+        } else if (problem != null) {
+            Text(problem, style = Ex.type.body, color = c.danger)
+        } else {
+            Text("Check every value against the photo, then save.", style = Ex.type.body, color = c.text)
+        }
     }
 }

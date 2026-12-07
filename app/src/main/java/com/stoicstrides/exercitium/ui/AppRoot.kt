@@ -112,7 +112,7 @@ sealed interface Route {
     @Serializable data class RoutinePage(val id: Long) : Route
     @Serializable data object StartPage : Route
     @Serializable data class ExercisePage(val id: Long) : Route
-    @Serializable data class BodyEntryPage(val id: Long) : Route
+    @Serializable data class BodyEntryPage(val id: Long, val importUri: String? = null) : Route
 }
 
 private val routeListSerializer = ListSerializer(Route.serializer())
@@ -237,6 +237,7 @@ fun AppRoot(
                             onStartWorkout = { push(Route.StartPage) },
                             onOpenExercise = openExercise,
                             onOpenBodyEntry = { id -> push(Route.BodyEntryPage(id)) },
+                            onImportSheet = { uri -> push(Route.BodyEntryPage(0, uri)) },
                         )
                         is Route.WorkoutPage -> WorkoutScreen(
                             workoutId = route.id,
@@ -258,6 +259,7 @@ fun AppRoot(
                             entryId = route.id,
                             settings = settings,
                             onClose = ::pop,
+                            importUri = route.importUri,
                         )
                         is Route.ExercisePage -> ExerciseScreen(
                             exerciseId = route.id,
@@ -344,6 +346,7 @@ private fun TabsPage(
     onStartWorkout: () -> Unit,
     onOpenExercise: (Long) -> Unit,
     onOpenBodyEntry: (Long) -> Unit,
+    onImportSheet: (String) -> Unit,
 ) {
     val reduced = Ex.reducedMotion
     Column(Modifier.fillMaxSize().background(Ex.colors.background)) {
@@ -372,7 +375,7 @@ private fun TabsPage(
                         onStartWorkout = onStartWorkout,
                     )
                     Tab.ROUTINES -> RoutinesScreen(gymVm = gymVm, onOpenRoutine = onOpenRoutine, onOpenExercise = onOpenExercise)
-                    Tab.BODY -> BodyScreen(settings = settings, onOpenEntry = onOpenBodyEntry)
+                    Tab.BODY -> BodyScreen(settings = settings, onOpenEntry = onOpenBodyEntry, onImport = onImportSheet)
                     Tab.SETTINGS -> SettingsScreen(
                         settings = settings,
                         onChange = vm::updateSettings,

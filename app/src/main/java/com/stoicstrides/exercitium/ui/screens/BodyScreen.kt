@@ -1,6 +1,11 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalContext
+import com.stoicstrides.exercitium.data.sheet.SheetReader
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -109,7 +114,17 @@ private val entryDate = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK)
 /** Latest readings, small stacked graphs (one per reading, so each keeps its own scale) and history. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit) {
+fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (String) -> Unit) {
+    val context = LocalContext.current
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var importChoice by remember { mutableStateOf(false) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onImport(uri.toString())
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val target = cameraUri
+        if (ok && target != null) onImport(target)
+    }
     val vm: BodyViewModel = viewModel(factory = BodyViewModel.Factory)
     val measures by vm.measures.collectAsStateWithLifecycle()
     val loaded by vm.entries.collectAsStateWithLifecycle()
@@ -131,6 +146,12 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit) {
             onClick = { onOpenEntry(0L) },
             icon = Icons.Filled.Add,
             modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        )
+        ExButton(
+            "Import result sheet",
+            onClick = { importChoice = true },
+            kind = ButtonKind.Secondary,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         if (loaded != null && entries.isEmpty()) {
@@ -220,6 +241,29 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit) {
         }
     }
     if (managing) ManageReadingsDialog(measures, vm, onDismiss = { managing = false })
+    if (importChoice) {
+        AlertDialog(
+            onDismissRequest = { importChoice = false },
+            containerColor = c.surfaceRaised,
+            title = { Text("Import result sheet", style = Ex.type.title, color = c.text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MutedText("Read on this phone. You'll check every value before it's saved.")
+                    ExButton("Choose a photo or screenshot", onClick = {
+                        importChoice = false
+                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, modifier = Modifier.fillMaxWidth())
+                    ExButton("Take a photo", onClick = {
+                        importChoice = false
+                        val target = SheetReader.cameraTarget(context)
+                        cameraUri = target.toString()
+                        takePhoto.launch(target)
+                    }, kind = ButtonKind.Secondary, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { importChoice = false }) { Text("Cancel", style = Ex.type.label) } },
+        )
+    }
 }
 
 @Composable
