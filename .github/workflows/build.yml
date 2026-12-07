@@ -53,7 +53,7 @@ jobs:
           EXERCITIUM_KEYSTORE_PASSWORD: ${{ secrets.EXERCITIUM_KEYSTORE_PASSWORD }}
         run: >
           ./gradlew --no-daemon --stacktrace
-          testReleaseUnitTest assembleRelease
+          testDebugUnitTest assembleRelease
           -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
 
       # New Room schema files are committed back so future migrations can be tested against them.

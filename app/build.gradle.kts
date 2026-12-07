@@ -69,9 +69,10 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
-    // Migration tests read the exported schemas.
+    // Migration tests read the exported schemas. Debug only, so they never ship in the release APK;
+    // unit tests run against the debug variant (same code, no shrinking).
     sourceSets {
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        getByName("debug").assets.srcDir("$projectDir/schemas")
     }
 
     dependenciesInfo {
