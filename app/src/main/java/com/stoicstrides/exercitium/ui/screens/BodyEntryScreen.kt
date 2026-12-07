@@ -1,0 +1,274 @@
+package com.stoicstrides.exercitium.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.stoicstrides.exercitium.data.db.BodyMeasure
+import com.stoicstrides.exercitium.data.db.MeasureKind
+import com.stoicstrides.exercitium.data.settings.AppSettings
+import com.stoicstrides.exercitium.domain.BodyStats
+import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
+import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.ui.components.ButtonKind
+import com.stoicstrides.exercitium.ui.components.ConfirmDialog
+import com.stoicstrides.exercitium.ui.components.ExButton
+import com.stoicstrides.exercitium.ui.components.MutedText
+import com.stoicstrides.exercitium.ui.components.TopBar
+import com.stoicstrides.exercitium.ui.theme.Ex
+import com.stoicstrides.exercitium.ui.theme.Haptics
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val DAY_MS = 86_400_000L
+
+/** Add or edit one dated set of readings. Leave a box empty to skip that reading. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit) {
+    val vm: BodyViewModel = viewModel(factory = BodyViewModel.Factory)
+    val measures by vm.measures.collectAsStateWithLifecycle()
+    val loaded by vm.entries.collectAsStateWithLifecycle()
+    val c = Ex.colors
+    val unit = settings.bodyWeightUnit
+    val isNew = entryId <= 0
+    val existing = if (isNew) null else loaded?.firstOrNull { it.entry.id == entryId }
+    val zone = ZoneId.systemDefault()
+
+    var takenAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val texts = remember { mutableStateMapOf<Long, String>() }
+    var stText by remember { mutableStateOf("") }
+    var lbText by remember { mutableStateOf("") }
+    var ready by remember { mutableStateOf(isNew) }
+    var picking by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    // Fill the boxes once from the saved entry.
+    LaunchedEffect(existing != null, measures.isNotEmpty()) {
+        if (!ready && existing != null && measures.isNotEmpty()) {
+            takenAt = existing.entry.takenAt
+            measures.forEach { m ->
+                val v = existing.values[m.id] ?: return@forEach
+                when {
+                    m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS -> {
+                        val sp = Units.kgToStonePounds(v)
+                        stText = sp.stone.toString()
+                        lbText = Units.formatNumber(sp.pounds, 1)
+                    }
+                    m.kind == MeasureKind.MASS && BodyStats.massInLb(unit) -> texts[m.id] = Units.formatNumber(Units.kgToLb(v), 1)
+                    else -> texts[m.id] = Units.formatNumber(v, 1)
+                }
+            }
+            ready = true
+        }
+    }
+
+    val shown = measures.filter { !it.archived || existing?.values?.containsKey(it.id) == true }
+
+    // Parse everything; any invalid box blocks saving.
+    var anyInvalid = false
+    val values = mutableMapOf<Long, Double>()
+    shown.forEach { m ->
+        if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) {
+            if (stText.isNotBlank() || lbText.isNotBlank()) {
+                val st = stText.trim().ifBlank { "0" }.toIntOrNull()
+                val lb = if (lbText.isBlank()) 0.0 else Units.parseDecimal(lbText)
+                if (st == null || st < 0 || lb == null || lb >= 14) anyInvalid = true
+                else values[m.id] = Units.stonePoundsToKg(st, lb)
+            }
+        } else {
+            val t = texts[m.id].orEmpty()
+            if (t.isNotBlank()) {
+                val v = BodyStats.parse(m, t, unit)
+                if (v == null) anyInvalid = true else values[m.id] = v
+            }
+        }
+    }
+    val canSave = ready && !anyInvalid && values.isNotEmpty()
+
+    Column(Modifier.fillMaxSize().background(c.background)) {
+        TopBar(
+            title = if (isNew) "New reading" else "Edit reading",
+            onBack = onClose,
+            actions = {
+                if (!isNew) {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete reading", tint = c.textMuted)
+                    }
+                }
+            },
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    Instant.ofEpochMilli(takenAt).atZone(zone).format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)),
+                    style = Ex.type.body,
+                    color = c.text,
+                    modifier = Modifier.weight(1f),
+                )
+                ExButton("Change date", onClick = { picking = true }, kind = ButtonKind.Quiet)
+            }
+            if (ready) {
+                shown.forEach { m -> MeasureField(m, unit, texts, stText, lbText, { stText = it }, { lbText = it }) }
+                MutedText("Leave a box empty to skip that reading.")
+            }
+        }
+        ExButton(
+            "Save",
+            onClick = { vm.saveEntry(existing?.entry?.id, takenAt, values, onClose) },
+            enabled = canSave,
+            icon = Icons.Filled.Check,
+            haptic = Haptics::confirm,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        )
+    }
+
+    if (picking) {
+        val current = Instant.ofEpochMilli(takenAt).atZone(zone)
+        val today = LocalDate.now().toEpochDay()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = current.toLocalDate().toEpochDay() * DAY_MS,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / DAY_MS <= today
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        val day = LocalDate.ofEpochDay(ms / DAY_MS)
+                        takenAt = day.atTime(current.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+                    }
+                    picking = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = state)
+        }
+    }
+    if (confirmDelete && existing != null) {
+        ConfirmDialog(
+            title = "Delete this reading?",
+            text = "All the readings from this date will be removed.",
+            confirmLabel = "Delete",
+            danger = true,
+            onConfirm = {
+                confirmDelete = false
+                vm.deleteEntry(existing.entry.id, onClose)
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun MeasureField(
+    m: BodyMeasure,
+    unit: BodyWeightUnit,
+    texts: MutableMap<Long, String>,
+    stText: String,
+    lbText: String,
+    onSt: (String) -> Unit,
+    onLb: (String) -> Unit,
+) {
+    val c = Ex.colors
+    val numeric = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) {
+        val bad = (stText.isNotBlank() || lbText.isNotBlank()) &&
+            (stText.trim().ifBlank { "0" }.toIntOrNull() == null || (lbText.isNotBlank() && (Units.parseDecimal(lbText)?.let { it >= 14 } ?: true)))
+        Text(m.name, style = Ex.type.label, color = c.text)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = stText, onValueChange = onSt, singleLine = true, isError = bad,
+                suffix = { Text("st") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                textStyle = Ex.type.body.copy(color = c.text), modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = lbText, onValueChange = onLb, singleLine = true, isError = bad,
+                suffix = { Text("lb") }, keyboardOptions = numeric,
+                textStyle = Ex.type.body.copy(color = c.text), modifier = Modifier.weight(1f),
+            )
+        }
+    } else {
+        val t = texts[m.id].orEmpty()
+        val bad = t.isNotBlank() && BodyStats.parse(m, t, unit) == null
+        val support: (@Composable () -> Unit)? = if (bad) {
+            { Text(if (m.kind == MeasureKind.PERCENT) "Enter 0 to 100" else "Enter a number") }
+        } else {
+            null
+        }
+        OutlinedTextField(
+            value = t,
+            onValueChange = { texts[m.id] = it },
+            label = { Text(m.name) },
+            singleLine = true,
+            isError = bad,
+            supportingText = support,
+            suffix = {
+                Text(
+                    when (m.kind) {
+                        MeasureKind.BODY_WEIGHT -> "kg"
+                        MeasureKind.MASS -> if (BodyStats.massInLb(unit)) "lb" else "kg"
+                        MeasureKind.PERCENT -> "%"
+                        MeasureKind.NUMBER -> m.unitLabel ?: ""
+                    },
+                )
+            },
+            keyboardOptions = numeric,
+            textStyle = Ex.type.body.copy(color = c.text),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

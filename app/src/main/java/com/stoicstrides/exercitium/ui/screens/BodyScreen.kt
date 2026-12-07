@@ -1,83 +1,376 @@
 package com.stoicstrides.exercitium.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.stoicstrides.exercitium.ExercitiumApp
+import com.stoicstrides.exercitium.data.BodyRepository
+import com.stoicstrides.exercitium.data.GymRepository
+import com.stoicstrides.exercitium.data.db.BodyMeasure
+import com.stoicstrides.exercitium.data.db.Goal
+import com.stoicstrides.exercitium.data.db.MeasureKind
 import com.stoicstrides.exercitium.data.settings.AppSettings
+import com.stoicstrides.exercitium.domain.BodyStats
+import com.stoicstrides.exercitium.domain.EntryWithValues
 import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
 import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.ui.components.ButtonKind
+import com.stoicstrides.exercitium.ui.components.ConfirmDialog
+import com.stoicstrides.exercitium.ui.components.ExButton
 import com.stoicstrides.exercitium.ui.components.ExCard
+import com.stoicstrides.exercitium.ui.components.LineChart
 import com.stoicstrides.exercitium.ui.components.MutedText
 import com.stoicstrides.exercitium.ui.components.NumberEntryDialog
-import com.stoicstrides.exercitium.ui.components.RollingNumber
 import com.stoicstrides.exercitium.ui.components.ScreenHeader
 import com.stoicstrides.exercitium.ui.components.StonePoundsEntryDialog
+import com.stoicstrides.exercitium.ui.theme.Ex
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-@Composable
-fun BodyScreen(settings: AppSettings) {
-    val unit = settings.bodyWeightUnit
-    var kg by rememberSaveable { mutableDoubleStateOf(71.0) }
-    var editing by remember { mutableStateOf(false) }
+class BodyViewModel(val body: BodyRepository, private val gym: GymRepository) : ViewModel() {
+    private val sharing = SharingStarted.WhileSubscribed(5_000)
+    val measures = body.dao.observeMeasures().stateIn(viewModelScope, sharing, emptyList())
+    val entries = combine(body.dao.observeEntries(), body.dao.observeValues()) { e, v -> BodyStats.join(e, v) }
+        .stateIn(viewModelScope, sharing, null)
+    val goals = gym.dao.observeGoals(Goal.SCOPE_BODY, null).stateIn(viewModelScope, sharing, emptyList())
 
-    ScreenColumn {
-        ScreenHeader("Body", "Weight and gym machine readings")
-        ExCard(title = "Unit check") {
-            MutedText("Tap the weight to type one. Switch units in Settings: the stored value never changes.")
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Type a weight") { editing = true }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                RollingNumber(value = kg, text = Units.formatBodyWeight(kg, unit))
-                MutedText("Stored as ${Units.formatNumber(kg, 3)} kg")
-            }
-        }
-        ExCard(title = "Coming in stage 5") {
-            MutedText(
-                "Dated, editable entries for weight, muscle %, fat % and hydration (the fields on your " +
-                    "result sheet), plus any extra readings you add. Graphs, goals and importing a " +
-                    "result sheet photo follow.",
-            )
-        }
+    init {
+        viewModelScope.launch { body.ensureBuiltIns() }
     }
 
-    if (editing) {
-        when (unit) {
-            BodyWeightUnit.STONE_POUNDS -> StonePoundsEntryDialog(
-                title = "Body weight",
-                initialKg = kg,
-                onDismiss = { editing = false },
-                onConfirm = { v ->
-                    kg = v
-                    editing = false
-                },
-            )
-            BodyWeightUnit.KILOGRAMS -> NumberEntryDialog(
-                title = "Body weight",
-                initial = Units.formatNumber(kg, 1),
-                suffix = "kg",
-                onDismiss = { editing = false },
-                onConfirm = { v ->
-                    kg = v
-                    editing = false
-                },
-            )
+    fun setGoal(m: BodyMeasure, value: Double?) = viewModelScope.launch { gym.setGoal(Goal.SCOPE_BODY, null, m.code, value) }
+    fun setShown(m: BodyMeasure, shown: Boolean) = viewModelScope.launch { body.updateMeasure(m.copy(showOnGraph = shown)) }
+    fun saveMeasure(m: BodyMeasure?, name: String, kind: MeasureKind, unitLabel: String?) = viewModelScope.launch {
+        if (m == null) body.addMeasure(name, kind, unitLabel)
+        else body.updateMeasure(m.copy(name = name, kind = kind, unitLabel = unitLabel?.ifBlank { null }))
+    }
+    fun removeMeasure(m: BodyMeasure) = viewModelScope.launch { body.removeMeasure(m.id) }
+    fun restoreMeasure(m: BodyMeasure) = viewModelScope.launch { body.updateMeasure(m.copy(archived = false)) }
+    suspend fun hasValues(m: BodyMeasure) = body.hasValues(m.id)
+    fun saveEntry(entryId: Long?, takenAt: Long, values: Map<Long, Double>, onDone: () -> Unit) = viewModelScope.launch {
+        body.saveEntry(entryId, takenAt, values)
+        onDone()
+    }
+    fun deleteEntry(entryId: Long, onDone: () -> Unit) = viewModelScope.launch {
+        body.deleteEntry(entryId)
+        onDone()
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val c = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as ExercitiumApp).container
+                BodyViewModel(c.body, c.gym)
+            }
         }
+    }
+}
+
+private enum class BodyRange(val label: String, val days: Long?) { M1("1M", 31), M3("3M", 92), Y1("1Y", 366), ALL("All", null) }
+
+private val entryDate = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK)
+
+/** Latest readings, small stacked graphs (one per reading, so each keeps its own scale) and history. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit) {
+    val vm: BodyViewModel = viewModel(factory = BodyViewModel.Factory)
+    val measures by vm.measures.collectAsStateWithLifecycle()
+    val loaded by vm.entries.collectAsStateWithLifecycle()
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    val entries = loaded.orEmpty()
+    val unit = settings.bodyWeightUnit
+    val c = Ex.colors
+    val active = measures.filter { !it.archived }
+    var rangeName by rememberSaveable { mutableStateOf(BodyRange.ALL.name) }
+    val range = BodyRange.valueOf(rangeName)
+    var goalFor by remember { mutableStateOf<BodyMeasure?>(null) }
+    var managing by remember { mutableStateOf(false) }
+    val today = remember { LocalDate.now().toEpochDay() }
+
+    ScreenColumn {
+        ScreenHeader("Body")
+        ExButton(
+            "Add reading",
+            onClick = { onOpenEntry(0L) },
+            icon = Icons.Filled.Add,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        )
+
+        if (loaded != null && entries.isEmpty()) {
+            MutedText("Add your first reading: weight, muscle, fat, hydration, or whatever your gym machine gives you.")
+        }
+
+        if (entries.isNotEmpty()) {
+            ExCard(title = "Latest") {
+                active.forEach { m ->
+                    BodyStats.latest(entries, m.id)?.let { latest ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(m.name, style = Ex.type.body, color = c.text)
+                                MutedText(
+                                    listOfNotNull(
+                                        LocalDate.ofEpochDay(latest.entry.epochDay).format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)),
+                                        BodyStats.change(m, latest, unit),
+                                    ).joinToString(" · "),
+                                )
+                            }
+                            Text(BodyStats.format(m, latest.value, unit), style = Ex.type.title, color = c.accent)
+                        }
+                    }
+                }
+            }
+
+            ExCard(title = "Graphs") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    active.forEach { m ->
+                        ExButton(
+                            m.name,
+                            onClick = { vm.setShown(m, !m.showOnGraph) },
+                            kind = if (m.showOnGraph) ButtonKind.Primary else ButtonKind.Secondary,
+                            haptic = com.stoicstrides.exercitium.ui.theme.Haptics::tick,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BodyRange.entries.forEach { r ->
+                        ExButton(
+                            r.label,
+                            onClick = { rangeName = r.name },
+                            kind = if (r == range) ButtonKind.Primary else ButtonKind.Secondary,
+                            haptic = com.stoicstrides.exercitium.ui.theme.Haptics::tick,
+                        )
+                    }
+                }
+                active.filter { it.showOnGraph }.forEach { m ->
+                    val points = remember(entries, m.id, range) {
+                        BodyStats.series(entries, m.id).filter { range.days == null || it.epochDay >= today - range.days }
+                    }
+                    if (points.isNotEmpty()) {
+                        val goal = goals.firstOrNull { it.metric == m.code }?.value
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.name, style = Ex.type.label, color = c.text, modifier = Modifier.weight(1f))
+                            ExButton(
+                                if (goal != null) "Goal ${BodyStats.format(m, goal, unit)}" else "Set goal",
+                                onClick = { goalFor = m },
+                                kind = ButtonKind.Quiet,
+                            )
+                            if (goal != null) ExButton("Remove", onClick = { vm.setGoal(m, null) }, kind = ButtonKind.Quiet)
+                        }
+                        LineChart(
+                            points = points,
+                            goal = goal,
+                            format = { BodyStats.format(m, it, unit) },
+                            height = 140.dp,
+                            leftPad = if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) 92.dp else 64.dp,
+                        )
+                    }
+                }
+            }
+
+            ExCard(title = "History") {
+                entries.take(20).forEach { e -> EntryRow(e, active, unit) { onOpenEntry(e.entry.id) } }
+            }
+        }
+
+        ExButton("Manage readings", onClick = { managing = true }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+    }
+
+    goalFor?.let { m ->
+        val current = goals.firstOrNull { it.metric == m.code }?.value
+        BodyGoalDialog(m, current, unit, onDismiss = { goalFor = null }) { v ->
+            vm.setGoal(m, v)
+            goalFor = null
+        }
+    }
+    if (managing) ManageReadingsDialog(measures, vm, onDismiss = { managing = false })
+}
+
+@Composable
+private fun EntryRow(e: EntryWithValues, measures: List<BodyMeasure>, unit: BodyWeightUnit, onClick: () -> Unit) {
+    ListRow(
+        title = LocalDate.ofEpochDay(e.entry.epochDay).format(entryDate),
+        subtitle = measures.mapNotNull { m -> e.values[m.id]?.let { "${m.name} ${BodyStats.format(m, it, unit)}" } }
+            .joinToString(" · ").ifBlank { "No readings" },
+        onClick = onClick,
+    )
+}
+
+/** Goal entry in the person's units. */
+@Composable
+private fun BodyGoalDialog(
+    m: BodyMeasure,
+    current: Double?,
+    unit: BodyWeightUnit,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit,
+) {
+    if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) {
+        StonePoundsEntryDialog(title = "Goal weight", initialKg = current ?: 70.0, onDismiss = onDismiss, onConfirm = onSave)
+    } else {
+        val inLb = m.kind == MeasureKind.MASS && BodyStats.massInLb(unit)
+        NumberEntryDialog(
+            title = "Goal ${m.name.lowercase()}",
+            initial = current?.let { Units.formatNumber(if (inLb) Units.kgToLb(it) else it, 1) } ?: "",
+            suffix = when (m.kind) {
+                MeasureKind.BODY_WEIGHT -> "kg"
+                MeasureKind.MASS -> if (inLb) "lb" else "kg"
+                MeasureKind.PERCENT -> "%"
+                MeasureKind.NUMBER -> m.unitLabel ?: ""
+            },
+            onDismiss = onDismiss,
+            onConfirm = { v -> if (m.kind != MeasureKind.PERCENT || v <= 100) onSave(if (inLb) Units.lbToKg(v) else v) },
+        )
+    }
+}
+
+/** Add, rename, hide or bring back readings. */
+@Composable
+private fun ManageReadingsDialog(measures: List<BodyMeasure>, vm: BodyViewModel, onDismiss: () -> Unit) {
+    var editing by remember { mutableStateOf<BodyMeasure?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val c = Ex.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surfaceRaised,
+        title = { Text("Readings", style = Ex.type.title, color = c.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                measures.filter { !it.archived }.forEach { m ->
+                    ListRow(title = m.name, subtitle = kindLabel(m), onClick = { editing = m })
+                }
+                val hidden = measures.filter { it.archived }
+                if (hidden.isNotEmpty()) {
+                    MutedText("Hidden")
+                    hidden.forEach { m -> ListRow(title = m.name, subtitle = "Tap to show again", onClick = { vm.restoreMeasure(m) }) }
+                }
+                ExButton("Add a reading type", onClick = { adding = true }, kind = ButtonKind.Quiet, icon = Icons.Filled.Add)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", style = Ex.type.label) } },
+    )
+    if (adding) MeasureDialog(null, false, vm, onDismiss = { adding = false })
+    editing?.let { m ->
+        val used by produceState<Boolean?>(null, m.id) { value = vm.hasValues(m) }
+        used?.let { MeasureDialog(m, it, vm, onDismiss = { editing = null }) }
+    }
+}
+
+private fun kindLabel(m: BodyMeasure) = when (m.kind) {
+    MeasureKind.BODY_WEIGHT -> "Body weight"
+    MeasureKind.MASS -> "Mass (kg or lb)"
+    MeasureKind.PERCENT -> "Percentage"
+    MeasureKind.NUMBER -> "Number" + (m.unitLabel?.let { " ($it)" } ?: "")
+}
+
+@Composable
+private fun MeasureDialog(m: BodyMeasure?, used: Boolean, vm: BodyViewModel, onDismiss: () -> Unit) {
+    val c = Ex.colors
+    var name by remember { mutableStateOf(m?.name ?: "") }
+    var kind by remember { mutableStateOf(m?.kind ?: MeasureKind.NUMBER) }
+    var unitLabel by remember { mutableStateOf(m?.unitLabel ?: "") }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val lockKind = used || m?.kind == MeasureKind.BODY_WEIGHT
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surfaceRaised,
+        title = { Text(if (m == null) "New reading type" else "Edit reading", style = Ex.type.title, color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name, such as Bone mass") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!lockKind) {
+                    listOf(MeasureKind.PERCENT, MeasureKind.MASS, MeasureKind.NUMBER).forEach { k ->
+                        ExButton(
+                            when (k) {
+                                MeasureKind.PERCENT -> "Percentage"
+                                MeasureKind.MASS -> "Mass (kg or lb)"
+                                else -> "Number"
+                            },
+                            onClick = { kind = k },
+                            kind = if (kind == k) ButtonKind.Primary else ButtonKind.Secondary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    MutedText(kindLabel(m ?: BodyMeasure(kind = kind)) + (if (used) " · fixed once it has readings" else ""))
+                }
+                if (kind == MeasureKind.NUMBER) {
+                    OutlinedTextField(
+                        value = unitLabel,
+                        onValueChange = { unitLabel = it },
+                        label = { Text("Unit (optional), such as kcal") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (m != null && m.kind != MeasureKind.BODY_WEIGHT) {
+                    ExButton("Hide this reading", onClick = { confirmRemove = true }, kind = ButtonKind.Quiet)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                vm.saveMeasure(m, name, kind, if (kind == MeasureKind.NUMBER) unitLabel else null)
+                onDismiss()
+            }) { Text("Save", style = Ex.type.label) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = Ex.type.label) } },
+    )
+    if (confirmRemove && m != null) {
+        ConfirmDialog(
+            title = "Hide ${m.name}?",
+            text = "It disappears from new readings and graphs. Past readings are kept, and you can show it again from Manage readings.",
+            confirmLabel = "Hide",
+            danger = true,
+            onConfirm = {
+                confirmRemove = false
+                vm.removeMeasure(m)
+                onDismiss()
+            },
+            onDismiss = { confirmRemove = false },
+        )
     }
 }

@@ -195,3 +195,16 @@ Back up first. This version upgrades the database again.
 - [ ] Today calendar: gym days are filled in, and the "this week" count is right. Tap one to open it.
 - [ ] Tap an empty past day → pick a routine. A finished workout for that day opens, ready to adjust.
 - [ ] Switch units in Settings: records, graph labels and goals all convert.
+
+## Stage 5 checklist (0.6.0)
+
+Back up first (database upgrade).
+
+- [ ] Body tab → **Add reading**: enter the sample sheet (71 kg, muscle 46%, fat 20%, hydration 59%),
+      dated 8 Nov 2026 via **Change date**. Save.
+- [ ] Add a second reading with a different date. "Latest" shows the change since the first.
+- [ ] Graphs: one small graph per reading. Hide one, change the range, set a goal weight, then remove it.
+- [ ] Tap a history entry: change a value, save, and check the graph updates. Delete an entry.
+- [ ] Manage readings: add "Bone mass" (mass), rename Hydration, hide one, then show it again.
+- [ ] Switch body weight between st & lb and kg: values and goals convert; nothing else changes.
+- [ ] Back up, restore: body readings come back.

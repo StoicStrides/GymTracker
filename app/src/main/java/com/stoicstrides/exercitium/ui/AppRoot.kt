@@ -75,6 +75,7 @@ import com.stoicstrides.exercitium.ui.screens.TodayScreen
 import com.stoicstrides.exercitium.ui.screens.RoutineEditorScreen
 import com.stoicstrides.exercitium.ui.screens.StartWorkoutScreen
 import com.stoicstrides.exercitium.ui.screens.ExerciseScreen
+import com.stoicstrides.exercitium.ui.screens.BodyEntryScreen
 import com.stoicstrides.exercitium.ui.screens.WorkoutScreen
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarDuration
@@ -111,6 +112,7 @@ sealed interface Route {
     @Serializable data class RoutinePage(val id: Long) : Route
     @Serializable data object StartPage : Route
     @Serializable data class ExercisePage(val id: Long) : Route
+    @Serializable data class BodyEntryPage(val id: Long) : Route
 }
 
 private val routeListSerializer = ListSerializer(Route.serializer())
@@ -234,6 +236,7 @@ fun AppRoot(
                             onOpenRoutine = openRoutine,
                             onStartWorkout = { push(Route.StartPage) },
                             onOpenExercise = openExercise,
+                            onOpenBodyEntry = { id -> push(Route.BodyEntryPage(id)) },
                         )
                         is Route.WorkoutPage -> WorkoutScreen(
                             workoutId = route.id,
@@ -250,6 +253,11 @@ fun AppRoot(
                                 stack.removeAt(stack.lastIndex)
                                 gymVm.createRoutine(openRoutine)
                             },
+                        )
+                        is Route.BodyEntryPage -> BodyEntryScreen(
+                            entryId = route.id,
+                            settings = settings,
+                            onClose = ::pop,
                         )
                         is Route.ExercisePage -> ExerciseScreen(
                             exerciseId = route.id,
@@ -335,6 +343,7 @@ private fun TabsPage(
     onOpenRoutine: (Long) -> Unit,
     onStartWorkout: () -> Unit,
     onOpenExercise: (Long) -> Unit,
+    onOpenBodyEntry: (Long) -> Unit,
 ) {
     val reduced = Ex.reducedMotion
     Column(Modifier.fillMaxSize().background(Ex.colors.background)) {
@@ -363,7 +372,7 @@ private fun TabsPage(
                         onStartWorkout = onStartWorkout,
                     )
                     Tab.ROUTINES -> RoutinesScreen(gymVm = gymVm, onOpenRoutine = onOpenRoutine, onOpenExercise = onOpenExercise)
-                    Tab.BODY -> BodyScreen(settings = settings)
+                    Tab.BODY -> BodyScreen(settings = settings, onOpenEntry = onOpenBodyEntry)
                     Tab.SETTINGS -> SettingsScreen(
                         settings = settings,
                         onChange = vm::updateSettings,

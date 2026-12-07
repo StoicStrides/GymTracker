@@ -17,6 +17,7 @@ class BackupManager(
     private val db: GymDatabase,
 ) {
     private val dao = db.dao()
+    private val body = db.bodyDao()
 
     private val resolver = context.applicationContext.contentResolver
 
@@ -76,11 +77,17 @@ class BackupManager(
             workoutExercises = dao.allWorkoutExercises(),
             sets = dao.allSets(),
             goals = dao.allGoals(),
+            bodyMeasures = body.allMeasures(),
+            bodyEntries = body.allEntries(),
+            bodyValues = body.allValues(),
         )
     }
 
     /** Replaces all data in one transaction. If anything fails, nothing on the phone changes. */
     suspend fun importData(data: BackupData) = db.withTransaction {
+        body.clearValues()
+        body.clearEntries()
+        body.clearMeasures()
         dao.clearGoals()
         dao.clearSets()
         dao.clearWorkoutExercises()
@@ -95,6 +102,9 @@ class BackupManager(
         dao.insertWorkoutExercises(data.workoutExercises)
         dao.insertSets(data.sets)
         dao.insertGoals(data.goals)
+        body.insertMeasures(data.bodyMeasures)
+        body.insertEntries(data.bodyEntries)
+        body.insertValues(data.bodyValues)
     }
 
     private companion object {

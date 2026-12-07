@@ -60,7 +60,28 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version3To4AddsBodyTablesAndKeepsData() {
+        helper.createDatabase(DB4, 3).apply {
+            execSQL("INSERT INTO goals (id, scope, exerciseId, metric, value) VALUES (1, 'EXERCISE', NULL, 'HEAVIEST', 100.0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB4, 4, true)
+        db.query("SELECT value FROM goals").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(100.0, it.getDouble(0), 0.0)
+        }
+        db.execSQL("INSERT INTO body_measures (id, code, name, kind, unitLabel, position, showOnGraph, archived) VALUES (1, 'weight', 'Weight', 'BODY_WEIGHT', NULL, 0, 1, 0)")
+        db.execSQL("INSERT INTO body_entries (id, epochDay, takenAt, notes) VALUES (1, 20400, 1, NULL)")
+        db.execSQL("INSERT INTO body_values (entryId, measureId, value) VALUES (1, 1, 71.0)")
+        db.query("SELECT value FROM body_values").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(71.0, it.getDouble(0), 0.0)
+        }
+    }
+
     private companion object {
+        const val DB4 = "migration-test-4.db"
         const val DB3 = "migration-test-3.db"
         const val DB = "migration-test.db"
     }

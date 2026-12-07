@@ -56,6 +56,7 @@ fun LineChart(
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
     emptyText: String = "Nothing logged yet",
+    leftPad: Dp = 64.dp,
 ) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
@@ -80,7 +81,6 @@ fun LineChart(
     }
     var selected by remember(points) { mutableStateOf<Int?>(null) }
 
-    val leftPad = 64.dp
     val rightPad = 14.dp
     val topPad = 26.dp
     val bottomPad = 22.dp
