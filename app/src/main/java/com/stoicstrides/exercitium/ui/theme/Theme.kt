@@ -61,16 +61,11 @@ object Ex {
 @Composable
 fun ExercitiumTheme(
     family: ThemeFamily,
-    dark: Boolean,
+    colors: ExColors,
     reducedMotion: Boolean,
-    accentHex: String? = null,
     pattern: CandyPattern = CandyPattern.POLKA_DOTS,
     content: @Composable () -> Unit,
 ) {
-    val colors = remember(family, dark, accentHex) {
-        val base = Palettes.of(family, dark)
-        Palettes.parseHex(accentHex)?.let { Palettes.withAccent(base, family, it) } ?: base
-    }
     val type = remember(family) { typeFor(family) }
     val shapes = remember(family) { shapesFor(family) }
     val scheme = remember(colors) {

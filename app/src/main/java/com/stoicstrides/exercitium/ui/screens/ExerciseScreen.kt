@@ -113,7 +113,7 @@ fun ExerciseScreen(
             onBack = onClose,
             actions = {
                 IconButton(onClick = { editing = true }, enabled = e != null) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit exercise", tint = c.text)
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit exercise", tint = c.icon)
                 }
             },
         )

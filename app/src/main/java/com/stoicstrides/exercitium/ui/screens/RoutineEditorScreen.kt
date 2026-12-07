@@ -195,7 +195,7 @@ private fun RoutineItemRow(
                 MutedText(item.exerciseType.label())
             }
             IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Close, contentDescription = "Remove ${item.exerciseName}", tint = c.textMuted)
+                Icon(Icons.Filled.Close, contentDescription = "Remove ${item.exerciseName}", tint = c.icon)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,10 +213,10 @@ private fun RoutineItemRow(
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                 IconButton(onClick = { onMove(-1) }, enabled = !isFirst) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up", tint = if (isFirst) c.outline else c.text)
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up", tint = if (isFirst) c.outline else c.icon)
                 }
                 IconButton(onClick = { onMove(1) }, enabled = !isLast) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down", tint = if (isLast) c.outline else c.text)
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down", tint = if (isLast) c.outline else c.icon)
                 }
             }
         }

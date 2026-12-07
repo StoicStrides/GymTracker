@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.stoicstrides.exercitium.data.settings.CandyPattern
-import com.stoicstrides.exercitium.ui.components.ColorPickerDialog
 import com.stoicstrides.exercitium.ui.theme.rememberPatternBrush
 import android.content.Intent
 import android.net.Uri
@@ -58,6 +57,7 @@ fun SettingsScreen(
     onChange: ((AppSettings) -> AppSettings) -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
+    onOpenColours: () -> Unit,
 ) {
     ScreenColumn {
         ScreenHeader("Settings", "This phone only")
@@ -89,7 +89,11 @@ fun SettingsScreen(
                 onSelect = { v -> onChange { it.copy(darkMode = v) } },
             )
             MutedText("Phone follows the phone's own light or dark setting.")
-            AccentRow(settings, onChange)
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Colours", style = Ex.type.body, color = Ex.colors.text, modifier = Modifier.weight(1f))
+                ExButton("Change", onClick = onOpenColours, kind = ButtonKind.Quiet)
+            }
+            MutedText("Background, text, icons, accent and more. Each theme and mode keeps its own.")
             if (settings.themeFamily == ThemeFamily.CANDY_PINK) {
                 FieldLabel("Pattern")
                 PatternGrid(settings.candyPattern) { p -> onChange { it.copy(candyPattern = p) } }
@@ -256,43 +260,6 @@ private fun openAppSettings(context: Context) {
         .setData(Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
-}
-
-@Composable
-private fun AccentRow(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    val c = Ex.colors
-    var picking by remember { mutableStateOf(false) }
-    val themeDefault = remember(settings.themeFamily, c.isDark) {
-        com.stoicstrides.exercitium.ui.theme.Palettes.of(settings.themeFamily, c.isDark).accent
-    }
-    FieldLabel("Accent colour")
-    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.foundation.layout.Box(
-            Modifier
-                .size(40.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(c.accent)
-                .border(2.dp, c.outline, androidx.compose.foundation.shape.CircleShape),
-        )
-        Text(
-            settings.accentHex ?: "Theme colour",
-            style = Ex.type.body,
-            color = c.text,
-            modifier = Modifier.weight(1f).padding(start = 12.dp),
-        )
-        ExButton("Change", onClick = { picking = true }, kind = ButtonKind.Quiet)
-    }
-    if (picking) {
-        ColorPickerDialog(
-            initial = c.accent,
-            themeDefault = themeDefault,
-            onDismiss = { picking = false },
-            onPick = { hex ->
-                picking = false
-                onChange { it.copy(accentHex = hex) }
-            },
-        )
-    }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

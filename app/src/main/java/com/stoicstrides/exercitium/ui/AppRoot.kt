@@ -77,6 +77,7 @@ import com.stoicstrides.exercitium.ui.screens.RoutineEditorScreen
 import com.stoicstrides.exercitium.ui.screens.StartWorkoutScreen
 import com.stoicstrides.exercitium.ui.screens.ExerciseScreen
 import com.stoicstrides.exercitium.ui.screens.BodyEntryScreen
+import com.stoicstrides.exercitium.ui.screens.ColoursScreen
 import com.stoicstrides.exercitium.ui.screens.WorkoutScreen
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarDuration
@@ -113,6 +114,7 @@ sealed interface Route {
     @Serializable data class RoutinePage(val id: Long) : Route
     @Serializable data object StartPage : Route
     @Serializable data class ExercisePage(val id: Long) : Route
+    @Serializable data object ColoursPage : Route
     @Serializable data class BodyEntryPage(val id: Long, val importUri: String? = null) : Route
 }
 
@@ -239,6 +241,7 @@ fun AppRoot(
                             onOpenExercise = openExercise,
                             onOpenBodyEntry = { id -> push(Route.BodyEntryPage(id)) },
                             onImportSheet = { uri -> push(Route.BodyEntryPage(0, uri)) },
+                            onOpenColours = { push(Route.ColoursPage) },
                         )
                         is Route.WorkoutPage -> WorkoutScreen(
                             workoutId = route.id,
@@ -255,6 +258,11 @@ fun AppRoot(
                                 stack.removeAt(stack.lastIndex)
                                 gymVm.createRoutine(openRoutine)
                             },
+                        )
+                        Route.ColoursPage -> ColoursScreen(
+                            settings = settings,
+                            onChange = vm::updateSettings,
+                            onClose = ::pop,
                         )
                         is Route.BodyEntryPage -> BodyEntryScreen(
                             entryId = route.id,
@@ -348,6 +356,7 @@ private fun TabsPage(
     onOpenExercise: (Long) -> Unit,
     onOpenBodyEntry: (Long) -> Unit,
     onImportSheet: (String) -> Unit,
+    onOpenColours: () -> Unit,
 ) {
     val reduced = Ex.reducedMotion
     Column(Modifier.fillMaxSize().screenBackground()) {
@@ -382,6 +391,7 @@ private fun TabsPage(
                         onChange = vm::updateSettings,
                         onBackup = onBackup,
                         onRestore = onRestore,
+                        onOpenColours = onOpenColours,
                     )
                 }
             }
@@ -449,7 +459,7 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
     val iconTint = when {
         selected && candy -> c.onSelection
         selected -> c.accent
-        else -> c.textMuted
+        else -> c.icon
     }
     Column(
         modifier = modifier

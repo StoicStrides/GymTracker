@@ -189,7 +189,7 @@ private fun WorkoutContent(
             actions = {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Workout options", tint = c.text)
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Workout options", tint = c.icon)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (ui.active) {
@@ -491,7 +491,7 @@ private fun ExerciseBlock(
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${row.exerciseName}", tint = c.textMuted)
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${row.exerciseName}", tint = c.icon)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Add set") }, onClick = { menuOpen = false; onAddSet() })
@@ -726,7 +726,7 @@ private fun EditorPanel(
                         }
                         TimerButton(onTimers)
                         IconButton(onClick = { onDelete(current.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete set", tint = c.textMuted)
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete set", tint = c.icon)
                         }
                     }
                     currentRow.exerciseType.fields().forEach { field ->

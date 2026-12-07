@@ -23,6 +23,7 @@ data class ExColors(
     val onSelection: Color,
     val danger: Color,
     val isDark: Boolean,
+    val icon: Color = textMuted,
 )
 
 object Palettes {

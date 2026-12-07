@@ -15,6 +15,9 @@ import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
 import com.stoicstrides.exercitium.domain.units.DistanceUnit
 import com.stoicstrides.exercitium.domain.units.GymWeightUnit
 import java.io.IOException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -40,6 +43,7 @@ class SettingsRepository(context: Context) {
         val customTimers = stringPreferencesKey("custom_timers")
         val accentHex = stringPreferencesKey("accent_hex")
         val candyPattern = stringPreferencesKey("candy_pattern")
+        val colorOverrides = stringPreferencesKey("color_overrides")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -70,6 +74,9 @@ class SettingsRepository(context: Context) {
             } ?: d.customTimers,
             accentHex = this[Keys.accentHex],
             candyPattern = this[Keys.candyPattern].toEnum(d.candyPattern),
+            colorOverrides = this[Keys.colorOverrides]?.let { json ->
+                runCatching { Json.decodeFromString(overridesSerializer, json) }.getOrNull()
+            } ?: emptyMap(),
         )
     }
 
@@ -89,8 +96,11 @@ class SettingsRepository(context: Context) {
         val hex = s.accentHex
         if (hex != null) this[Keys.accentHex] = hex else remove(Keys.accentHex)
         this[Keys.candyPattern] = s.candyPattern.name
+        this[Keys.colorOverrides] = Json.encodeToString(overridesSerializer, s.colorOverrides)
     }
 }
+
+private val overridesSerializer = MapSerializer(String.serializer(), String.serializer())
 
 private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
     this?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default

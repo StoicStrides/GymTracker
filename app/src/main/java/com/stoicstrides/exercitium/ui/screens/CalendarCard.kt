@@ -75,7 +75,7 @@ fun CalendarCard(settings: AppSettings, gymVm: GymViewModel, onOpenWorkout: (Lon
     ExCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { monthText = month.minusMonths(1).toString() }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = c.text)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = c.icon)
             }
             Text(
                 month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)),

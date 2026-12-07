@@ -190,7 +190,7 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
             actions = {
                 if (!isNew) {
                     IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete reading", tint = c.textMuted)
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete reading", tint = c.icon)
                     }
                 }
             },

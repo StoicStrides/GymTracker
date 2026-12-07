@@ -133,11 +133,11 @@ fun FocusWorkout(
             onBack = onClose,
             actions = {
                 IconButton(onClick = onOverview) {
-                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Overview of all sets", tint = c.text)
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Overview of all sets", tint = c.icon)
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Workout options", tint = c.text)
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Workout options", tint = c.icon)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("Finish workout") }, onClick = {
@@ -340,7 +340,7 @@ private fun StepHeader(info: SetInfo, lastTime: List<WorkoutSet>?, settings: App
         }
         Box {
             IconButton(onClick = { open = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Exercise options", tint = c.textMuted)
+                Icon(Icons.Filled.MoreVert, contentDescription = "Exercise options", tint = c.icon)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(text = { Text("Choose another exercise") }, onClick = { open = false; onMenu(info, MenuAction.ChooseAnother) })

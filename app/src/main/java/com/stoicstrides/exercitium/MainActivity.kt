@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.ui.theme.ThemeColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,8 +48,11 @@ class MainActivity : ComponentActivity() {
                     DarkModePref.LIGHT -> false
                     DarkModePref.DARK -> true
                 }
-                DisposableEffect(dark) {
-                    val style = if (dark) {
+                val colors = remember(settings, dark) { ThemeColors.resolve(settings, dark) }
+                currentFamily = settings.themeFamily
+                val barsDark = colors.isDark
+                DisposableEffect(barsDark) {
+                    val style = if (barsDark) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -56,9 +62,8 @@ class MainActivity : ComponentActivity() {
                 }
                 ExercitiumTheme(
                     family = settings.themeFamily,
-                    dark = dark,
+                    colors = colors,
                     reducedMotion = reducedMotion,
-                    accentHex = settings.accentHex,
                     pattern = settings.candyPattern,
                 ) {
                     AppRoot(
@@ -79,6 +84,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent.workoutExtra(): Long? = getLongExtra(EXTRA_OPEN_WORKOUT, -1L).takeIf { it > 0 }
+
+    /** The launcher icon follows the theme. It is switched when leaving the app, so it never interrupts. */
+    private var currentFamily: ThemeFamily? = null
+
+    override fun onStop() {
+        super.onStop()
+        currentFamily?.let { LauncherIcon.apply(this, it) }
+    }
 
     override fun onResume() {
         super.onResume()

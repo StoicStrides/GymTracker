@@ -36,6 +36,8 @@ data class AppSettings(
     /** Custom accent colour as "#RRGGBB", or null for the theme's own. */
     val accentHex: String? = null,
     val candyPattern: CandyPattern = CandyPattern.POLKA_DOTS,
+    /** This phone's colour changes, per theme and mode ("CANDY_PINK.DARK.BACKGROUND" to "#RRGGBB"). */
+    val colorOverrides: Map<String, String> = emptyMap(),
 )
 
 /** True when the optional reminder is on and the last backup is older than its interval. */

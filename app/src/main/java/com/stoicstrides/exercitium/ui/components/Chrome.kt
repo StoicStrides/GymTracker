@@ -55,7 +55,7 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Ex.colors.text)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Ex.colors.icon)
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = Ex.type.title, color = Ex.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Just a dumbbell. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E8337A" android:pathData="M39,51h30a3,3 0,0 1,3,3v0a3,3 0,0 1,-3,3h-30a3,3 0,0 1,-3,-3v-0a3,3 0,0 1,3,-3zM33,38h0a4,4 0,0 1,4,4v24a4,4 0,0 1,-4,4h-0a4,4 0,0 1,-4,-4v-24a4,4 0,0 1,4,-4zM75,38h0a4,4 0,0 1,4,4v24a4,4 0,0 1,-4,4h-0a4,4 0,0 1,-4,-4v-24a4,4 0,0 1,4,-4zM26.5,43.5h0.0a3.5,3.5 0,0 1,3.5,3.5v14.0a3.5,3.5 0,0 1,-3.5,3.5h-0.0a3.5,3.5 0,0 1,-3.5,-3.5v-14.0a3.5,3.5 0,0 1,3.5,-3.5zM81.5,43.5h0.0a3.5,3.5 0,0 1,3.5,3.5v14.0a3.5,3.5 0,0 1,-3.5,3.5h-0.0a3.5,3.5 0,0 1,-3.5,-3.5v-14.0a3.5,3.5 0,0 1,3.5,-3.5z" />
+</vector>

@@ -226,3 +226,12 @@ Back up first (database upgrade).
 - [ ] Buttons: Candy pink ones sink onto their edge when pressed. Dark academia ones dip slightly.
 - [ ] Look through every screen (workout, rest, graphs, body, calendar) in each theme for anything
       hard to read, and send screenshots of anything that looks off.
+
+## Colours and icon checklist (0.8.1)
+
+- [ ] After installing, find Exercitium in the app drawer (re-add it to the home screen if the old icon has gone).
+      The icon is a plain dumbbell.
+- [ ] Settings → Colours: change the background, text and icons. Changes show straight away.
+- [ ] Switch to the other mode (light or dark): its colours are unchanged. Switch back: your changes are still there.
+- [ ] Make the text nearly the same as the background: the "Hard to read" warning appears. **Reset all colours** fixes it.
+- [ ] Switch theme, leave the app (Home), and the icon changes to match. Switch back and it changes back.
