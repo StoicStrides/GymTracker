@@ -48,13 +48,9 @@ jobs:
             echo "SIGNED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Unit tests and release build
-        env:
-          EXERCITIUM_KEYSTORE_PASSWORD: ${{ secrets.EXERCITIUM_KEYSTORE_PASSWORD }}
-        run: >
-          ./gradlew --no-daemon --stacktrace
-          testDebugUnitTest assembleRelease
-          -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+      # Database schemas are generated first, so migration tests can read the new version.
+      - name: Generate database schemas
+        run: ./gradlew --no-daemon compileDebugKotlin
 
       # New Room schema files are committed back so future migrations can be tested against them.
       - name: Commit new database schemas
@@ -67,6 +63,14 @@ jobs:
             git commit -m "Add database schema"  # bot pushes never trigger builds
             git push
           fi
+
+      - name: Unit tests and release build
+        env:
+          EXERCITIUM_KEYSTORE_PASSWORD: ${{ secrets.EXERCITIUM_KEYSTORE_PASSWORD }}
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          testDebugUnitTest assembleRelease
+          -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
 
       - name: Check the APK asks for no internet access
         run: |
