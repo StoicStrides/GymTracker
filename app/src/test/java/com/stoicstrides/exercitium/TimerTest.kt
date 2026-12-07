@@ -42,10 +42,10 @@ class TimerMathTest {
     @Test
     fun addingAndRemovingTime() {
         val longer = TimerMath.addTime(running, 15_000, 40_000)
-        assertEquals(115_000, longer.endAt)
-        assertEquals(105_000, longer.totalMs)
+        assertEquals(115_000L, longer.endAt)
+        assertEquals(105_000L, longer.totalMs)
         val nearlyDone = TimerMath.addTime(running, -15_000, 95_000)
-        assertEquals("never below one second left", 96_000, nearlyDone.endAt)
+        assertEquals("never below one second left", 96_000L, nearlyDone.endAt)
     }
 
     @Test
@@ -54,7 +54,7 @@ class TimerMathTest {
         assertNull(paused.endAt)
         assertEquals(60_000, TimerMath.remainingMs(paused, 999_999))
         val resumed = TimerMath.resume(paused, 500_000)
-        assertEquals(560_000, resumed.endAt)
+        assertEquals(560_000L, resumed.endAt)
     }
 
     @Test
