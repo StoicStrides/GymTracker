@@ -3,6 +3,7 @@ package com.stoicstrides.exercitium.data
 import androidx.room.withTransaction
 import com.stoicstrides.exercitium.data.db.Exercise
 import com.stoicstrides.exercitium.data.db.ExerciseStatus
+import com.stoicstrides.exercitium.data.db.Goal
 import com.stoicstrides.exercitium.data.db.GymDatabase
 import com.stoicstrides.exercitium.data.db.Routine
 import com.stoicstrides.exercitium.data.db.RoutineExercise
@@ -42,7 +43,12 @@ class GymRepository(
     /** Exercises with history are archived (hidden), so past workouts keep their names. */
     suspend fun removeExercise(exerciseId: Long) = db.withTransaction {
         val e = dao.exercise(exerciseId) ?: return@withTransaction
-        if (dao.workoutUsage(exerciseId) > 0) dao.updateExercise(e.copy(archived = true)) else dao.deleteExercise(e)
+        if (dao.workoutUsage(exerciseId) > 0) {
+            dao.updateExercise(e.copy(archived = true))
+        } else {
+            dao.deleteExerciseGoals(exerciseId)
+            dao.deleteExercise(e)
+        }
     }
 
     // ---- Routines ----
@@ -219,6 +225,43 @@ class GymRepository(
             }
         }
         dao.updateWorkout(w.copy(endedAt = clock()))
+    }
+
+    // ---- Goals ----
+
+    /** Sets (or with null, clears) the goal for one metric. */
+    suspend fun setGoal(scope: String, exerciseId: Long?, metric: String, value: Double?) = db.withTransaction {
+        val existing = dao.goal(scope, exerciseId, metric)
+        when {
+            value == null -> existing?.let { dao.deleteGoal(it) }
+            existing == null -> dao.insertGoal(Goal(scope = scope, exerciseId = exerciseId, metric = metric, value = value))
+            else -> dao.updateGoal(existing.copy(value = value))
+        }
+        Unit
+    }
+
+    // ---- Backfill ----
+
+    /**
+     * Logs a past day's workout: finished straight away, with the routine's sets pre-filled
+     * from last time and counted as done, ready to adjust.
+     */
+    suspend fun backfillWorkout(routineId: Long?, epochDay: Long, defaultWeightKg: Double): Long = db.withTransaction {
+        val routine = routineId?.let { dao.routine(it) }
+        val noon = LocalDate.ofEpochDay(epochDay).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val workoutId = dao.insertWorkout(
+            Workout(routineId = routine?.id, routineName = routine?.name, epochDay = epochDay, startedAt = noon, endedAt = noon + 3_600_000),
+        )
+        if (routine != null) {
+            dao.routineItems(routine.id).forEachIndexed { idx, item ->
+                val weId = dao.insertWorkoutExercise(
+                    WorkoutExercise(workoutId = workoutId, exerciseId = item.entry.exerciseId, position = idx),
+                )
+                prefillSets(weId, item.entry.exerciseId, item.entry.targetSets, workoutId, defaultWeightKg)
+                dao.setsFor(weId).forEach { dao.updateSet(it.copy(completedAt = noon + 3_600_000)) }
+            }
+        }
+        workoutId
     }
 
     suspend fun deleteWorkout(workoutId: Long) {

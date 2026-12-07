@@ -1,6 +1,12 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import com.stoicstrides.exercitium.ui.components.drawWavyArc
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,7 +112,7 @@ private fun CountdownRow(cd: Countdown, now: Long, timers: TimerController) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ring(fraction = TimerMath.fractionLeft(cd, now), size = 44)
+        Ring(fraction = TimerMath.fractionLeft(cd, now), size = 44, wavy = cd.running)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             MutedText(if (cd.running) cd.label else "${cd.label} · paused")
@@ -157,21 +163,30 @@ private fun StopwatchRow(sw: Stopwatch, now: Long, timers: TimerController, onFi
 
 /** The ring drains smoothly as the countdown runs. */
 @Composable
-fun Ring(fraction: Float, size: Int) {
+fun Ring(fraction: Float, size: Int, wavy: Boolean = false) {
     val c = Ex.colors
+    val reduced = Ex.reducedMotion
+    val phase by rememberInfiniteTransition(label = "ringWave").animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+        label = "ringPhase",
+    )
+    val waveOn = wavy && !reduced
     Canvas(Modifier.size(size.dp)) {
         val stroke = 5.dp.toPx()
         val inset = stroke / 2
         val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
         drawArc(c.accentSoft, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-        drawArc(
-            c.accent,
-            -90f,
-            360f * fraction,
-            false,
-            Offset(inset, inset),
-            arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Round),
+        drawWavyArc(
+            color = c.accent,
+            startDegrees = -90f,
+            sweepDegrees = 360f * fraction,
+            radius = this.size.minDimension / 2 - inset,
+            strokeWidth = stroke,
+            amplitude = if (waveOn) stroke * 0.25f else 0f,
+            phase = phase,
+            waves = 5,
         )
     }
 }

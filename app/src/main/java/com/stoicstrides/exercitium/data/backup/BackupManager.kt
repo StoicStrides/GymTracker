@@ -75,11 +75,13 @@ class BackupManager(
             workouts = dao.allWorkouts(),
             workoutExercises = dao.allWorkoutExercises(),
             sets = dao.allSets(),
+            goals = dao.allGoals(),
         )
     }
 
     /** Replaces all data in one transaction. If anything fails, nothing on the phone changes. */
     suspend fun importData(data: BackupData) = db.withTransaction {
+        dao.clearGoals()
         dao.clearSets()
         dao.clearWorkoutExercises()
         dao.clearWorkouts()
@@ -92,6 +94,7 @@ class BackupManager(
         dao.insertWorkouts(data.workouts)
         dao.insertWorkoutExercises(data.workoutExercises)
         dao.insertSets(data.sets)
+        dao.insertGoals(data.goals)
     }
 
     private companion object {

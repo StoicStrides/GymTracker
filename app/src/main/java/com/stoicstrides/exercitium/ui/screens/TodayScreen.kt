@@ -74,20 +74,7 @@ fun TodayScreen(
             )
         }
 
-        ExCard(title = "Recent workouts") {
-            if (recent.isEmpty()) MutedText("Finished workouts appear here. Tap one to see or edit it.")
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                recent.forEach { s ->
-                    val date = LocalDate.ofEpochDay(s.workout.epochDay)
-                    ListRow(
-                        title = s.workout.routineName ?: "Workout",
-                        subtitle = date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)) +
-                            " · ${s.setCount} ${if (s.setCount == 1) "set" else "sets"}",
-                        onClick = { onOpenWorkout(s.workout.id) },
-                    )
-                }
-            }
-        }
+        CalendarCard(settings = settings, gymVm = gymVm, onOpenWorkout = onOpenWorkout)
     }
 }
 

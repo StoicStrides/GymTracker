@@ -194,6 +194,30 @@ class GymRepositoryTest {
     }
 
     @Test
+    fun backfillMakesAFinishedWorkoutOnThatDayWithSetsDone() = runBlocking {
+        val squat = exercise("Squat")
+        val r = routine(squat)
+        val past = day.minusDays(5).toEpochDay()
+        val w = repo.backfillWorkout(r, past, 20.0)
+        val workout = repo.dao.workout(w)!!
+        assertEquals(past, workout.epochDay)
+        assertNotNull(workout.endedAt)
+        assertEquals(3, setsOf(w).count { it.isDone })
+        assertNull("backfill is never the active workout", repo.dao.activeWorkout())
+    }
+
+    @Test
+    fun goalsSetChangeAndClear() = runBlocking {
+        val squat = exercise("Squat")
+        repo.setGoal("EXERCISE", squat, "HEAVIEST", 100.0)
+        repo.setGoal("EXERCISE", squat, "HEAVIEST", 110.0)
+        assertEquals(110.0, repo.dao.goal("EXERCISE", squat, "HEAVIEST")!!.value, 0.0)
+        assertEquals(1, repo.dao.allGoals().size)
+        repo.setGoal("EXERCISE", squat, "HEAVIEST", null)
+        assertTrue(repo.dao.allGoals().isEmpty())
+    }
+
+    @Test
     fun backupRoundTripRestoresEverything() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = BackupManager(context, SettingsRepository(context), db)
@@ -202,8 +226,10 @@ class GymRepositoryTest {
         val w = repo.startWorkout(routine(squat, run), 20.0)
         setsOf(w).take(4).forEach { repo.setDone(it.id, true) }
         repo.finishWorkout(w)
+        repo.setGoal("EXERCISE", squat, "HEAVIEST", 100.0)
 
         val before = manager.exportData()
+        assertEquals(1, before.goals.size)
         val text = BackupCodec.encode(BackupFile(data = before))
 
         // Wipe, then restore from the encoded file.

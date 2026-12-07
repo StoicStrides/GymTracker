@@ -15,6 +15,7 @@ import com.stoicstrides.exercitium.data.db.WorkoutExerciseRow
 import com.stoicstrides.exercitium.data.db.WorkoutSet
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.domain.SetField
+import com.stoicstrides.exercitium.domain.Stats
 import com.stoicstrides.exercitium.domain.FocusLogic
 import com.stoicstrides.exercitium.domain.FocusStep
 import com.stoicstrides.exercitium.domain.SetInfo
@@ -58,6 +59,18 @@ class GymViewModel(
 
     fun startWorkout(routineId: Long?, unit: GymWeightUnit, onStarted: (Long) -> Unit) {
         viewModelScope.launch { onStarted(repo.startWorkout(routineId, defaultWeightKg(unit))) }
+    }
+
+    /** Gym days this week (Monday to Sunday). */
+    val weekGymDays: StateFlow<Int> = Stats.weekOf(java.time.LocalDate.now()).let { (mon, sun) ->
+        repo.dao.observeGymDayCount(mon.toEpochDay(), sun.toEpochDay())
+    }.stateIn(viewModelScope, sharing, 0)
+
+    fun workoutDays(month: java.time.YearMonth) =
+        repo.dao.observeWorkoutDays(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+
+    fun backfill(routineId: Long?, epochDay: Long, unit: GymWeightUnit, onCreated: (Long) -> Unit) {
+        viewModelScope.launch { onCreated(repo.backfillWorkout(routineId, epochDay, defaultWeightKg(unit))) }
     }
 
     fun createRoutine(onCreated: (Long) -> Unit) {

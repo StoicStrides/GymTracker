@@ -1,6 +1,7 @@
 package com.stoicstrides.exercitium.data.backup
 
 import com.stoicstrides.exercitium.data.db.Exercise
+import com.stoicstrides.exercitium.data.db.Goal
 import com.stoicstrides.exercitium.data.db.Routine
 import com.stoicstrides.exercitium.data.db.RoutineExercise
 import com.stoicstrides.exercitium.data.db.Workout
@@ -41,6 +42,7 @@ data class BackupData(
     val workouts: List<Workout> = emptyList(),
     val workoutExercises: List<WorkoutExercise> = emptyList(),
     val sets: List<WorkoutSet> = emptyList(),
+    val goals: List<Goal> = emptyList(),
 )
 
 sealed interface DecodeResult {
@@ -54,8 +56,9 @@ object BackupCodec {
     /**
      * 1: settings only (stage 1).
      * 2: adds exercises, routines, workouts and sets (stage 2).
+     * 3: adds goals (stage 4).
      */
-    const val CURRENT_FORMAT = 2
+    const val CURRENT_FORMAT = 3
 
     private val json = Json {
         ignoreUnknownKeys = true

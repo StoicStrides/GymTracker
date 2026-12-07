@@ -1,7 +1,9 @@
 package com.stoicstrides.exercitium.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import com.stoicstrides.exercitium.ui.components.drawWavyArc
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -405,6 +407,7 @@ private fun SetStep(
                         label = "STOP",
                         fraction = (ms % 60_000L) / 60_000f,
                         pulse = false,
+                        wavy = sw.running,
                         onTap = { vm.stopSet(info, settings) },
                     )
                 } else if (cd != null) {
@@ -413,6 +416,7 @@ private fun SetStep(
                         label = "STOP",
                         fraction = TimerMath.fractionLeft(cd, now),
                         pulse = false,
+                        wavy = cd.running,
                         onTap = { vm.stopSet(info, settings) },
                     )
                 }
@@ -529,6 +533,7 @@ private fun RestStep(next: SetInfo, vm: WorkoutViewModel, settings: AppSettings)
                 label = if (cd.running) "REST" else "PAUSED",
                 fraction = TimerMath.fractionLeft(cd, now),
                 pulse = false,
+                wavy = cd.running,
                 onTap = null,
             )
         }
@@ -547,7 +552,14 @@ private fun RestStep(next: SetInfo, vm: WorkoutViewModel, settings: AppSettings)
 
 /** A big ring: tap to start or stop. Breathes gently while waiting to start. */
 @Composable
-private fun BigTimer(time: String, label: String, fraction: Float, pulse: Boolean, onTap: (() -> Unit)?) {
+private fun BigTimer(
+    time: String,
+    label: String,
+    fraction: Float,
+    pulse: Boolean,
+    onTap: (() -> Unit)?,
+    wavy: Boolean = false,
+) {
     val c = Ex.colors
     val view = LocalView.current
     val reduced = Ex.reducedMotion
@@ -560,6 +572,13 @@ private fun BigTimer(time: String, label: String, fraction: Float, pulse: Boolea
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
         label = "breatheScale",
     )
+    val phase by breathing.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+        label = "wavePhase",
+    )
+    val waveOn = wavy && !reduced
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val d = min(maxWidth, maxHeight) * 0.92f
         Box(
@@ -588,7 +607,15 @@ private fun BigTimer(time: String, label: String, fraction: Float, pulse: Boolea
                 val arc = Size(size.width - stroke, size.height - stroke)
                 drawCircle(c.surface, radius = size.minDimension / 2 - stroke)
                 drawArc(c.accentSoft, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-                drawArc(c.accent, -90f, 360f * fraction, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawWavyArc(
+                    color = c.accent,
+                    startDegrees = -90f,
+                    sweepDegrees = 360f * fraction,
+                    radius = size.minDimension / 2 - inset,
+                    strokeWidth = stroke,
+                    amplitude = if (waveOn) stroke * 0.2f else 0f,
+                    phase = phase,
+                )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(time, style = Ex.type.number.copy(fontSize = (d.value * 0.2f).sp, lineHeight = (d.value * 0.22f).sp), color = c.text)

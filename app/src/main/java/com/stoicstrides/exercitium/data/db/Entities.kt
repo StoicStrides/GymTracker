@@ -112,7 +112,40 @@ data class WorkoutSet(
     val isDone: Boolean get() = completedAt != null
 }
 
+/**
+ * A goal drawn as a line on a graph. [scope] is EXERCISE (with [exerciseId]) or BODY (stage 5).
+ * [metric] names what the value measures; [value] is in canonical units (kg, seconds, metres).
+ */
+@Serializable
+@Entity(tableName = "goals", indices = [Index(value = ["scope", "exerciseId", "metric"])])
+data class Goal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val scope: String = SCOPE_EXERCISE,
+    val exerciseId: Long? = null,
+    val metric: String = "",
+    val value: Double = 0.0,
+) {
+    companion object {
+        const val SCOPE_EXERCISE = "EXERCISE"
+        const val SCOPE_BODY = "BODY"
+    }
+}
+
 // ---- Query results ----
+
+/** A ticked set with the day its workout counts towards. */
+data class ExerciseSetRow(
+    @Embedded val set: WorkoutSet,
+    val epochDay: Long,
+    val workoutId: Long,
+)
+
+/** A workout on the calendar. */
+data class WorkoutDay(
+    val id: Long,
+    val epochDay: Long,
+    val routineName: String?,
+)
 
 data class RoutineSummary(
     @Embedded val routine: Routine,

@@ -194,6 +194,52 @@ interface GymDao {
     )
     suspend fun lastCompletedSets(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSet>
 
+    // ---- History, personal bests and graphs ----
+
+    /** Every ticked set of an exercise, with its day. Personal bests are worked out from these. */
+    @Query(
+        """SELECT s.*, w.epochDay AS epochDay, w.id AS workoutId
+           FROM sets s JOIN workout_exercises we ON we.id = s.workoutExerciseId
+           JOIN workouts w ON w.id = we.workoutId
+           WHERE we.exerciseId = :exerciseId AND s.completedAt IS NOT NULL
+           ORDER BY w.epochDay, w.startedAt, s.position""",
+    )
+    fun observeExerciseHistory(exerciseId: Long): Flow<List<ExerciseSetRow>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    fun observeExercise(id: Long): Flow<Exercise?>
+
+    // ---- Calendar ----
+
+    @Query(
+        """SELECT id, epochDay, routineName FROM workouts
+           WHERE endedAt IS NOT NULL AND epochDay BETWEEN :fromDay AND :toDay ORDER BY epochDay, startedAt""",
+    )
+    fun observeWorkoutDays(fromDay: Long, toDay: Long): Flow<List<WorkoutDay>>
+
+    @Query("SELECT COUNT(DISTINCT epochDay) FROM workouts WHERE endedAt IS NOT NULL AND epochDay BETWEEN :fromDay AND :toDay")
+    fun observeGymDayCount(fromDay: Long, toDay: Long): Flow<Int>
+
+    // ---- Goals ----
+
+    @Query("SELECT * FROM goals WHERE scope = :scope AND ((:exerciseId IS NULL AND exerciseId IS NULL) OR exerciseId = :exerciseId)")
+    fun observeGoals(scope: String, exerciseId: Long?): Flow<List<Goal>>
+
+    @Query("SELECT * FROM goals WHERE scope = :scope AND ((:exerciseId IS NULL AND exerciseId IS NULL) OR exerciseId = :exerciseId) AND metric = :metric LIMIT 1")
+    suspend fun goal(scope: String, exerciseId: Long?, metric: String): Goal?
+
+    @Insert
+    suspend fun insertGoal(goal: Goal): Long
+
+    @Update
+    suspend fun updateGoal(goal: Goal)
+
+    @Delete
+    suspend fun deleteGoal(goal: Goal)
+
+    @Query("DELETE FROM goals WHERE scope = 'EXERCISE' AND exerciseId = :exerciseId")
+    suspend fun deleteExerciseGoals(exerciseId: Long)
+
     // ---- Backup ----
 
     @Query("SELECT * FROM exercises") suspend fun allExercises(): List<Exercise>
@@ -202,6 +248,9 @@ interface GymDao {
     @Query("SELECT * FROM workouts") suspend fun allWorkouts(): List<Workout>
     @Query("SELECT * FROM workout_exercises") suspend fun allWorkoutExercises(): List<WorkoutExercise>
     @Query("SELECT * FROM sets") suspend fun allSets(): List<WorkoutSet>
+    @Query("SELECT * FROM goals") suspend fun allGoals(): List<Goal>
+    @Insert suspend fun insertGoals(items: List<Goal>)
+    @Query("DELETE FROM goals") suspend fun clearGoals()
 
     @Insert suspend fun insertExercises(items: List<Exercise>)
     @Insert suspend fun insertRoutines(items: List<Routine>)

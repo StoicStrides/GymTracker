@@ -181,3 +181,17 @@ Make a backup first (Settings → Back up now). This version upgrades the databa
       the time actually held.
 - [ ] Overview button (list icon): the full list still works. Back returns to the focused screen.
 - [ ] Leave mid-set with Back, then Resume from Today: you're back where you were.
+
+## Stage 4 checklist (0.5.0)
+
+Back up first. This version upgrades the database again.
+
+- [ ] A running timer ripples gently; with Remove animations on, it doesn't.
+- [ ] Routines tab → tap an exercise: personal bests, graph, recent sets.
+- [ ] Graph: switch what's shown and the range, then tap and drag to read points.
+- [ ] Set a goal and check the dashed line; change it, then remove it.
+- [ ] Open a past workout, raise a set's weight above your best, and the record updates. Change it
+      back and it goes back.
+- [ ] Today calendar: gym days are filled in, and the "this week" count is right. Tap one to open it.
+- [ ] Tap an empty past day → pick a routine. A finished workout for that day opens, ready to adjust.
+- [ ] Switch units in Settings: records, graph labels and goals all convert.

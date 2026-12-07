@@ -29,7 +29,7 @@ import com.stoicstrides.exercitium.ui.components.ScreenHeader
 import com.stoicstrides.exercitium.ui.theme.Ex
 
 @Composable
-fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit) {
+fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExercise: (Long) -> Unit) {
     val routines by gymVm.routines.collectAsStateWithLifecycle()
     val exercises by gymVm.exercises.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Exercise?>(null) }
@@ -59,7 +59,7 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit) {
         ExCard(title = "Exercises") {
             if (exercises.isEmpty()) MutedText("No exercises yet. Add your own; there's no preloaded list.")
             exercises.forEach { e ->
-                ListRow(title = e.name, subtitle = e.type.label(), onClick = { editing = e })
+                ListRow(title = e.name, subtitle = e.type.label(), onClick = { onOpenExercise(e.id) })
             }
             ExButton(
                 "New exercise",

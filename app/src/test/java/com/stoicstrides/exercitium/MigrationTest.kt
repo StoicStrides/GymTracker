@@ -42,7 +42,26 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version2To3AddsGoalsAndKeepsData() {
+        helper.createDatabase(DB3, 2).apply {
+            execSQL("INSERT INTO exercises (id, name, type, notes, archived, createdAt, targetSecPerRep) VALUES (1, 'Bench', 'WEIGHT_REPS', NULL, 0, 5, 2.5)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB3, 3, true)
+        db.query("SELECT targetSecPerRep FROM exercises").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(2.5, it.getDouble(0), 0.0)
+        }
+        db.execSQL("INSERT INTO goals (scope, exerciseId, metric, value) VALUES ('EXERCISE', 1, 'HEAVIEST', 100.0)")
+        db.query("SELECT COUNT(*) FROM goals").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(1, it.getInt(0))
+        }
+    }
+
     private companion object {
+        const val DB3 = "migration-test-3.db"
         const val DB = "migration-test.db"
     }
 }
