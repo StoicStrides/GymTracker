@@ -131,3 +131,34 @@ Update by installing the 0.2.0 APK over the top (your settings stay). Aeroplane 
 
 **Backup**
 - [ ] Back up, uninstall, reinstall, restore: routines, exercises and workouts all return.
+
+## Stage 3 checklist: timers
+
+Install 0.3.0 over the top. Android asks to allow notifications the first time you open a
+workout: tap **Allow**, because timer alerts need it.
+
+**Lock-screen alert test (do this first, on each phone)**
+- [ ] Settings → Timers → **Test alert in 10 seconds**, then lock the phone straight away.
+      After 10 seconds it should buzz (and make a sound if Alert is "Sound and vibrate").
+- [ ] Repeat with the phone left locked for a few minutes first (start a 5-minute custom timer).
+- [ ] Repeat after swiping Exercitium away from the recent apps list.
+
+If any of those stay silent, change the battery setting below and test again.
+
+**Battery settings, if alerts are late or missing**
+- Samsung (One UI): Settings → Apps → Exercitium → Battery → **Unrestricted**. Also check
+  Settings → Battery → Background usage limits, and make sure Exercitium isn't in
+  "Sleeping apps" or "Deep sleeping apps".
+- Oppo (ColorOS): Settings → Apps → App management → Exercitium → Battery usage → turn on
+  **Allow background activity** (and **Allow auto launch** if shown). Menu names vary
+  slightly between ColorOS versions; Settings → Timers → **Open app settings** goes straight there.
+
+**In a workout**
+- [ ] Tick a set: the rest timer starts above the editor panel, and the ring drains smoothly.
+- [ ] −15, +15 and Skip work, in the app and on the lock-screen notification.
+- [ ] No rest starts after the very last set.
+- [ ] A timed exercise (such as a plank): **Start** counts down, then ticks the set and starts rest.
+- [ ] A distance and time exercise: **Stopwatch** → pause → go → **Finish** fills in the set's time.
+- [ ] Timer icon in the editor panel: change the rest length, turn auto-start off and on,
+      add and remove a custom timer, start one.
+- [ ] Tap the alert notification: it opens the workout.

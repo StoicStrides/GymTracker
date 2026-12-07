@@ -1,0 +1,37 @@
+package com.stoicstrides.exercitium.timers
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.stoicstrides.exercitium.ExercitiumApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Receives the timer alarm and the +15 s / Skip buttons on the notification. Not exported. */
+class TimerReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val timers = (context.applicationContext as ExercitiumApp).container.timers
+        val pending = goAsync()
+        scope.launch {
+            try {
+                when (intent.action) {
+                    ACTION_ALARM -> timers.onAlarm()
+                    ACTION_ADD_15 -> timers.addTime(15)
+                    ACTION_STOP -> timers.stopCountdown()
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_ALARM = "com.stoicstrides.exercitium.TIMER_ALARM"
+        const val ACTION_ADD_15 = "com.stoicstrides.exercitium.TIMER_ADD_15"
+        const val ACTION_STOP = "com.stoicstrides.exercitium.TIMER_STOP"
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+}

@@ -70,7 +70,10 @@ import com.stoicstrides.exercitium.domain.WorkoutLogic
 import com.stoicstrides.exercitium.domain.fields
 import com.stoicstrides.exercitium.domain.units.Units
 import com.stoicstrides.exercitium.ui.GymViewModel
+import com.stoicstrides.exercitium.R
+import com.stoicstrides.exercitium.ui.LocalRequestNotifications
 import com.stoicstrides.exercitium.ui.LocalSnacks
+import androidx.compose.ui.res.painterResource
 import com.stoicstrides.exercitium.ui.WorkoutState
 import com.stoicstrides.exercitium.ui.WorkoutUi
 import com.stoicstrides.exercitium.ui.WorkoutViewModel
@@ -100,6 +103,7 @@ private sealed interface WorkoutDialog {
     data class Entry(val setId: Long, val field: SetField) : WorkoutDialog
     data object Finish : WorkoutDialog
     data object Delete : WorkoutDialog
+    data object Timers : WorkoutDialog
 }
 
 @Composable
@@ -148,6 +152,8 @@ private fun WorkoutContent(
     var menuOpen by remember { mutableStateOf(false) }
 
     if (ui.active) KeepScreenOn()
+    val requestNotifications = LocalRequestNotifications.current
+    LaunchedEffect(ui.active) { if (ui.active) requestNotifications() }
 
     val deleteSet: (Long) -> Unit = { setId ->
         vm.deleteSet(setId) { deleted ->
@@ -202,7 +208,7 @@ private fun WorkoutContent(
                     lastTime = lastTime[row.entry.exerciseId].orEmpty(),
                     settings = settings,
                     onSelect = vm::select,
-                    onToggle = { set -> if (set.isDone) vm.untick(set.id) else vm.tick(set.id) },
+                    onToggle = { set -> if (set.isDone) vm.untick(set.id) else vm.tick(set.id, settings) },
                     onDeleteSet = deleteSet,
                     onAddSet = { vm.addSet(row.entry.id, settings.gymWeightUnit) },
                     onSwap = { dialog = WorkoutDialog.Swap(row.entry.id) },
@@ -225,6 +231,8 @@ private fun WorkoutContent(
             }
         }
 
+        TimerBar(timers = vm.timers, onFinishStopwatch = vm::finishStopwatch)
+
         EditorPanel(
             ui = ui,
             selectedId = selectedId,
@@ -233,6 +241,7 @@ private fun WorkoutContent(
             onType = { setId, field -> dialog = WorkoutDialog.Entry(setId, field) },
             onDelete = deleteSet,
             onFinish = { dialog = WorkoutDialog.Finish },
+            onTimers = { dialog = WorkoutDialog.Timers },
         )
     }
 
@@ -330,6 +339,13 @@ private fun WorkoutContent(
                 )
             }
         }
+        WorkoutDialog.Timers -> TimersSheet(
+            settings = settings,
+            onChange = gymVm::updateSettings,
+            timers = vm.timers,
+            workoutId = ui.workout.id,
+            onDismiss = { dialog = null },
+        )
         WorkoutDialog.Delete -> ConfirmDialog(
             title = if (ui.active) "Discard this workout?" else "Delete this workout?",
             text = "Its sets will be deleted. This can't be undone.",
@@ -627,6 +643,7 @@ private fun EditorPanel(
     onType: (Long, SetField) -> Unit,
     onDelete: (Long) -> Unit,
     onFinish: () -> Unit,
+    onTimers: () -> Unit,
 ) {
     val c = Ex.colors
     val set = ui.sets.firstOrNull { it.id == selectedId }
@@ -655,7 +672,13 @@ private fun EditorPanel(
             ) {
                 if (current == null || currentRow == null) {
                     if (ui.active) {
-                        MutedText(if (ui.sets.isEmpty()) "Add an exercise to start." else "Every set is ticked.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MutedText(
+                                if (ui.sets.isEmpty()) "Add an exercise to start." else "Every set is ticked.",
+                                Modifier.weight(1f),
+                            )
+                            TimerButton(onTimers)
+                        }
                         ExButton("Finish workout", onClick = onFinish, modifier = Modifier.fillMaxWidth())
                     }
                 } else {
@@ -665,6 +688,7 @@ private fun EditorPanel(
                             Text(currentRow.exerciseName, style = Ex.type.label, color = c.text)
                             MutedText("Set $number")
                         }
+                        TimerButton(onTimers)
                         IconButton(onClick = { onDelete(current.id) }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete set", tint = c.textMuted)
                         }
@@ -673,13 +697,31 @@ private fun EditorPanel(
                         FieldStepper(current, field, settings, vm, onType)
                     }
                     when {
-                        !current.isDone -> ExButton(
-                            "Tick set",
-                            onClick = { vm.tick(current.id) },
-                            icon = Icons.Filled.Check,
-                            haptic = Haptics::confirm,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        !current.isDone -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            when (currentRow.exerciseType) {
+                                ExerciseType.TIME -> ExButton(
+                                    "Start ${Units.formatDuration(current.durationSec ?: 0)}",
+                                    onClick = { vm.startSetTimer(current) },
+                                    kind = ButtonKind.Secondary,
+                                    enabled = (current.durationSec ?: 0) > 0,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ExerciseType.DISTANCE_TIME -> ExButton(
+                                    "Stopwatch",
+                                    onClick = { vm.timers.startStopwatch(current.id, ui.workout.id) },
+                                    kind = ButtonKind.Secondary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                else -> Unit
+                            }
+                            ExButton(
+                                "Tick set",
+                                onClick = { vm.tick(current.id, settings) },
+                                icon = Icons.Filled.Check,
+                                haptic = Haptics::confirm,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         ui.active -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ExButton("Untick", onClick = { vm.untick(current.id) }, kind = ButtonKind.Secondary, modifier = Modifier.weight(1f))
                             ExButton("Next set", onClick = { vm.select(null) }, modifier = Modifier.weight(1f))
@@ -716,6 +758,17 @@ private fun FieldStepper(
         onStep = { steps -> vm.step(set, field, steps, gym, dist) },
         onTapValue = { onType(set.id, field) },
     )
+}
+
+@Composable
+private fun TimerButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(R.drawable.ic_stat_timer),
+            contentDescription = "Timers",
+            tint = Ex.colors.accent,
+        )
+    }
 }
 
 private data class Quad(val value: Double, val text: String, val unit: String, val label: String)

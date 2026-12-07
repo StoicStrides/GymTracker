@@ -4,6 +4,7 @@ import android.app.Application
 import com.stoicstrides.exercitium.data.GymRepository
 import com.stoicstrides.exercitium.data.backup.BackupManager
 import com.stoicstrides.exercitium.data.db.GymDatabase
+import com.stoicstrides.exercitium.timers.TimerController
 import com.stoicstrides.exercitium.data.settings.SettingsRepository
 
 class ExercitiumApp : Application() {
@@ -21,4 +22,5 @@ class AppContainer(app: Application) {
     val db = GymDatabase.create(app)
     val gym = GymRepository(db)
     val backup = BackupManager(app, settings, db)
+    val timers = TimerController(app, gym, settings)
 }

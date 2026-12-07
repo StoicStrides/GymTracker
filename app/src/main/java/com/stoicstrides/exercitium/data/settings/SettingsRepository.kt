@@ -5,7 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,6 +34,10 @@ class SettingsRepository(context: Context) {
         val distanceUnit = stringPreferencesKey("distance_unit")
         val backupReminder = stringPreferencesKey("backup_reminder")
         val lastBackupAt = longPreferencesKey("last_backup_at")
+        val restSeconds = intPreferencesKey("rest_seconds")
+        val autoRest = booleanPreferencesKey("auto_rest")
+        val timerSound = booleanPreferencesKey("timer_sound")
+        val customTimers = stringPreferencesKey("custom_timers")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -54,6 +60,12 @@ class SettingsRepository(context: Context) {
             distanceUnit = this[Keys.distanceUnit].toEnum<DistanceUnit>(d.distanceUnit),
             backupReminder = this[Keys.backupReminder].toEnum(d.backupReminder),
             lastBackupAtMillis = this[Keys.lastBackupAt],
+            restSeconds = this[Keys.restSeconds] ?: d.restSeconds,
+            autoRest = this[Keys.autoRest] ?: d.autoRest,
+            timerSound = this[Keys.timerSound] ?: d.timerSound,
+            customTimers = this[Keys.customTimers]?.let { csv ->
+                csv.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }
+            } ?: d.customTimers,
         )
     }
 
@@ -66,6 +78,10 @@ class SettingsRepository(context: Context) {
         this[Keys.backupReminder] = s.backupReminder.name
         val last = s.lastBackupAtMillis
         if (last != null) this[Keys.lastBackupAt] = last else remove(Keys.lastBackupAt)
+        this[Keys.restSeconds] = s.restSeconds
+        this[Keys.autoRest] = s.autoRest
+        this[Keys.timerSound] = s.timerSound
+        this[Keys.customTimers] = s.customTimers.joinToString(",")
     }
 }
 

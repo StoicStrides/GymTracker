@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
@@ -24,10 +25,14 @@ class MainActivity : ComponentActivity() {
     /** True when the phone's "Remove animations" accessibility setting is on. */
     private var reducedMotion by mutableStateOf(false)
 
+    /** Set when a timer notification asks to open a workout. */
+    private var openWorkoutRequest by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         reducedMotion = readReducedMotion()
+        if (savedInstanceState == null) openWorkoutRequest = intent.workoutExtra()
 
         setContent {
             val vm: MainViewModel = viewModel(factory = MainViewModel.Factory)
@@ -54,11 +59,24 @@ class MainActivity : ComponentActivity() {
                     dark = dark,
                     reducedMotion = reducedMotion,
                 ) {
-                    AppRoot(vm = vm, settings = settings)
+                    AppRoot(
+                        vm = vm,
+                        settings = settings,
+                        openWorkoutRequest = openWorkoutRequest,
+                        onOpenWorkoutHandled = { openWorkoutRequest = null },
+                    )
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.workoutExtra()?.let { openWorkoutRequest = it }
+    }
+
+    private fun Intent.workoutExtra(): Long? = getLongExtra(EXTRA_OPEN_WORKOUT, -1L).takeIf { it > 0 }
 
     override fun onResume() {
         super.onResume()
@@ -67,4 +85,8 @@ class MainActivity : ComponentActivity() {
 
     private fun readReducedMotion(): Boolean =
         Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    companion object {
+        const val EXTRA_OPEN_WORKOUT = "open_workout"
+    }
 }

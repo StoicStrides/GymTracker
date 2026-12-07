@@ -1,6 +1,10 @@
 package com.stoicstrides.exercitium.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -124,8 +128,16 @@ class Snacks(private val scope: CoroutineScope, val host: SnackbarHostState) {
 
 val LocalSnacks = staticCompositionLocalOf<Snacks> { error("Snacks not provided") }
 
+/** Asks for the notification permission (needed for timer alerts) if it isn't granted yet. */
+val LocalRequestNotifications = staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
-fun AppRoot(vm: MainViewModel, settings: AppSettings) {
+fun AppRoot(
+    vm: MainViewModel,
+    settings: AppSettings,
+    openWorkoutRequest: Long? = null,
+    onOpenWorkoutHandled: () -> Unit = {},
+) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
     val gymVm: GymViewModel = viewModel(factory = GymViewModel.Factory)
@@ -167,10 +179,24 @@ fun AppRoot(vm: MainViewModel, settings: AppSettings) {
     }
     val openRoutine: (Long) -> Unit = { id -> push(Route.RoutinePage(id)) }
 
+    LaunchedEffect(openWorkoutRequest) {
+        val id = openWorkoutRequest ?: return@LaunchedEffect
+        if (stack.lastOrNull() != Route.WorkoutPage(id)) openWorkout(id)
+        onOpenWorkoutHandled()
+    }
+
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val requestNotifications: () -> Unit = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     BackHandler(enabled = stack.size > 1) { pop() }
     BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
 
-    CompositionLocalProvider(LocalSnacks provides snacks) {
+    CompositionLocalProvider(LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
         Box(Modifier.fillMaxSize().background(c.background)) {
             val holder = rememberSaveableStateHolder()
             AnimatedContent(

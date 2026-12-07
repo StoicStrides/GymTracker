@@ -1,6 +1,24 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.stoicstrides.exercitium.ExercitiumApp
+import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.timers.CountdownKind
+import com.stoicstrides.exercitium.ui.LocalRequestNotifications
+import com.stoicstrides.exercitium.ui.components.DurationEntryDialog
+import com.stoicstrides.exercitium.ui.components.NumberStepper
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -103,6 +121,8 @@ fun SettingsScreen(
             MutedText("Everything is stored in kg, metres and seconds, so switching never changes your history.")
         }
 
+        TimersCard(settings, onChange)
+
         ExCard(title = "Backup") {
             Text(describeLastBackup(settings.lastBackupAtMillis), style = Ex.type.body, color = Ex.colors.text)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -135,4 +155,90 @@ fun SettingsScreen(
             MutedText("Fonts: EB Garamond and Fredoka, both under the SIL Open Font Licence.")
         }
     }
+}
+
+@Composable
+private fun TimersCard(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    val context = LocalContext.current
+    val timers = (context.applicationContext as ExercitiumApp).container.timers
+    val requestNotifications = LocalRequestNotifications.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var notificationsOn by remember { mutableStateOf(timers.notifications.canNotify()) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) notificationsOn = timers.notifications.canNotify()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var editingRest by remember { mutableStateOf(false) }
+
+    ExCard(title = "Timers") {
+        FieldLabel("Rest length")
+        NumberStepper(
+            value = settings.restSeconds.toDouble(),
+            text = Units.formatDuration(settings.restSeconds),
+            unit = "min:sec",
+            onStep = { d -> onChange { it.copy(restSeconds = (it.restSeconds + 15 * d).coerceIn(15, 900)) } },
+            onTapValue = { editingRest = true },
+        )
+        FieldLabel("Start rest when a set is ticked")
+        SegmentedChoice(
+            options = listOf(true, false),
+            current = settings.autoRest,
+            label = { if (it) "On" else "Off" },
+            onSelect = { v -> onChange { it.copy(autoRest = v) } },
+        )
+        FieldLabel("Alert")
+        SegmentedChoice(
+            options = listOf(true, false),
+            current = settings.timerSound,
+            label = { if (it) "Sound and vibrate" else "Vibrate only" },
+            onSelect = { v -> onChange { it.copy(timerSound = v) } },
+        )
+        if (!notificationsOn) {
+            Text(
+                "Notifications are off, so timers can't alert you with the screen locked.",
+                style = Ex.type.body,
+                color = Ex.colors.danger,
+            )
+            ExButton("Allow notifications", onClick = {
+                requestNotifications()
+                openAppSettings(context)
+            }, modifier = Modifier.fillMaxWidth())
+        }
+        ExButton(
+            "Test alert in 10 seconds",
+            onClick = {
+                requestNotifications()
+                timers.startCountdown(CountdownKind.CUSTOM, "Test", 10)
+            },
+            kind = ButtonKind.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        MutedText(
+            "Start the test, lock the phone and wait. If nothing happens, set Exercitium's battery use " +
+                "to Unrestricted (Samsung) or allow background activity (Oppo) in its app settings.",
+        )
+        ExButton("Open app settings", onClick = { openAppSettings(context) }, kind = ButtonKind.Quiet)
+    }
+
+    if (editingRest) {
+        DurationEntryDialog(
+            title = "Rest length",
+            initialSeconds = settings.restSeconds,
+            onDismiss = { editingRest = false },
+            onConfirm = { secs ->
+                editingRest = false
+                onChange { it.copy(restSeconds = secs.coerceIn(5, 3600)) }
+            },
+        )
+    }
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }

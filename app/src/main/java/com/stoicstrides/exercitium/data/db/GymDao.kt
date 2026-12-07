@@ -146,6 +146,12 @@ interface GymDao {
     )
     fun observeWorkoutSets(workoutId: Long): Flow<List<WorkoutSet>>
 
+    @Query(
+        """SELECT s.* FROM sets s JOIN workout_exercises we ON we.id = s.workoutExerciseId
+           WHERE we.workoutId = :workoutId ORDER BY s.position""",
+    )
+    suspend fun workoutSets(workoutId: Long): List<WorkoutSet>
+
     @Query("SELECT * FROM sets WHERE workoutExerciseId = :workoutExerciseId ORDER BY position")
     suspend fun setsFor(workoutExerciseId: Long): List<WorkoutSet>
 

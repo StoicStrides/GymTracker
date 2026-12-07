@@ -13,7 +13,10 @@ import com.stoicstrides.exercitium.data.db.RoutineExercise
 import com.stoicstrides.exercitium.data.db.Workout
 import com.stoicstrides.exercitium.data.db.WorkoutExerciseRow
 import com.stoicstrides.exercitium.data.db.WorkoutSet
+import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.domain.SetField
+import com.stoicstrides.exercitium.timers.CountdownKind
+import com.stoicstrides.exercitium.timers.TimerController
 import com.stoicstrides.exercitium.domain.WorkoutLogic
 import com.stoicstrides.exercitium.domain.units.DistanceUnit
 import com.stoicstrides.exercitium.domain.units.GymWeightUnit
@@ -27,8 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private fun CreationExtras.gym(): GymRepository =
-    (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as ExercitiumApp).container.gym
+private fun CreationExtras.container() =
+    (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as ExercitiumApp).container
+
+private fun CreationExtras.gym(): GymRepository = container().gym
 
 private val sharing = SharingStarted.WhileSubscribed(5_000)
 
@@ -38,7 +43,10 @@ fun defaultWeightKg(unit: GymWeightUnit): Double = when (unit) {
 }
 
 /** Lists and actions shared by the Today and Routines tabs. */
-class GymViewModel(private val repo: GymRepository) : ViewModel() {
+class GymViewModel(
+    private val repo: GymRepository,
+    private val settingsRepo: com.stoicstrides.exercitium.data.settings.SettingsRepository,
+) : ViewModel() {
     val exercises = repo.dao.observeExercises().stateIn(viewModelScope, sharing, emptyList())
     val routines = repo.dao.observeRoutines().stateIn(viewModelScope, sharing, emptyList())
     val activeWorkout: StateFlow<Workout?> = repo.dao.observeActiveWorkout().stateIn(viewModelScope, sharing, null)
@@ -66,12 +74,16 @@ class GymViewModel(private val repo: GymRepository) : ViewModel() {
         viewModelScope.launch { repo.removeExercise(id) }
     }
 
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch { settingsRepo.update(transform) }
+    }
+
     suspend fun isExerciseUsed(id: Long): Boolean = repo.isExerciseUsed(id)
 
     suspend fun exercise(id: Long): Exercise? = repo.dao.exercise(id)
 
     companion object {
-        val Factory = viewModelFactory { initializer { GymViewModel(gym()) } }
+        val Factory = viewModelFactory { initializer { GymViewModel(gym(), container().settings) } }
     }
 }
 
@@ -110,7 +122,11 @@ sealed interface WorkoutState {
     data class Ready(val ui: WorkoutUi) : WorkoutState
 }
 
-class WorkoutViewModel(private val repo: GymRepository, val workoutId: Long) : ViewModel() {
+class WorkoutViewModel(
+    private val repo: GymRepository,
+    val workoutId: Long,
+    val timers: TimerController,
+) : ViewModel() {
 
     val state: StateFlow<WorkoutState> = combine(
         repo.dao.observeWorkout(workoutId),
@@ -150,15 +166,33 @@ class WorkoutViewModel(private val repo: GymRepository, val workoutId: Long) : V
         chosenSetId.value = setId
     }
 
-    /** Ticks a set and moves the editor on to the next set still to do. */
-    fun tick(setId: Long) {
+    /**
+     * Ticks a set and moves the editor on to the next set still to do.
+     * Starts the rest timer when auto-start is on and sets remain.
+     */
+    fun tick(setId: Long, settings: AppSettings) {
         val ui = ui()
         viewModelScope.launch {
             repo.setDone(setId, true)
             if (ui != null && ui.active) {
                 val after = ui.sets.map { if (it.id == setId) it.copy(completedAt = 1L) else it }
-                chosenSetId.value = WorkoutLogic.nextSetToDo(ui.exercises.map { it.entry }, after, setId)
+                val next = WorkoutLogic.nextSetToDo(ui.exercises.map { it.entry }, after, setId)
+                chosenSetId.value = next
+                if (next != null && settings.autoRest) timers.startRest(settings.restSeconds, workoutId)
             }
+        }
+    }
+
+    fun startSetTimer(set: WorkoutSet) {
+        val row = ui()?.rowForSet(set) ?: return
+        timers.startCountdown(CountdownKind.SET, row.exerciseName, set.durationSec ?: 0, set.id, workoutId)
+    }
+
+    fun finishStopwatch() {
+        viewModelScope.launch {
+            val setId = timers.state.value.stopwatch?.setId
+            timers.finishStopwatch()
+            if (setId != null) chosenSetId.value = setId
         }
     }
 
@@ -240,6 +274,6 @@ class WorkoutViewModel(private val repo: GymRepository, val workoutId: Long) : V
     }
 
     companion object {
-        fun factory(id: Long) = viewModelFactory { initializer { WorkoutViewModel(gym(), id) } }
+        fun factory(id: Long) = viewModelFactory { initializer { WorkoutViewModel(gym(), id, container().timers) } }
     }
 }

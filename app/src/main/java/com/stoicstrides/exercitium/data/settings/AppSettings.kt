@@ -23,6 +23,10 @@ data class AppSettings(
     val distanceUnit: DistanceUnit = DistanceUnit.KILOMETRES,
     val backupReminder: BackupReminder = BackupReminder.OFF,
     val lastBackupAtMillis: Long? = null,
+    val restSeconds: Int = 90,
+    val autoRest: Boolean = true,
+    val timerSound: Boolean = true,
+    val customTimers: List<Int> = listOf(30, 60, 120, 300),
 )
 
 /** True when the optional reminder is on and the last backup is older than its interval. */
