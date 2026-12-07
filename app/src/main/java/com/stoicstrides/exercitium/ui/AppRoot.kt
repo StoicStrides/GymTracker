@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -205,7 +206,7 @@ fun AppRoot(
     BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
 
     CompositionLocalProvider(LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
-        Box(Modifier.fillMaxSize().background(c.background)) {
+        Box(Modifier.fillMaxSize().screenBackground()) {
             val holder = rememberSaveableStateHolder()
             AnimatedContent(
                 targetState = stack.size to stack.last(),
@@ -349,7 +350,7 @@ private fun TabsPage(
     onImportSheet: (String) -> Unit,
 ) {
     val reduced = Ex.reducedMotion
-    Column(Modifier.fillMaxSize().background(Ex.colors.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         val holder = rememberSaveableStateHolder()
         AnimatedContent(
             targetState = tab,

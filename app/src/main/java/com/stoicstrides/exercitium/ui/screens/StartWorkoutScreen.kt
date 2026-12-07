@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,7 +48,7 @@ fun StartWorkoutScreen(
 ) {
     val routines by gymVm.routines.collectAsStateWithLifecycle()
     val c = Ex.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(title = "", onBack = onClose)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

@@ -2,6 +2,9 @@ package com.stoicstrides.exercitium.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
 
 /** Colour roles used across the app. Stage 6 adds the colour picker and hex entry on top of these. */
@@ -89,6 +92,29 @@ object Palettes {
         danger = Color(0xFFFF8A8A),
         isDark = true,
     )
+
+    /** "#A88BFF" or "a88bff" to a colour; null if it isn't six hex digits. */
+    fun parseHex(text: String?): Color? {
+        val t = text?.trim()?.removePrefix("#") ?: return null
+        if (t.length != 6 || !t.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+        return Color(0xFF000000 or t.toLong(16))
+    }
+
+    fun toHex(c: Color): String {
+        val argb = c.toArgb()
+        return "#%06X".format(argb and 0xFFFFFF)
+    }
+
+    /** The theme with a chosen accent; text on it and its soft tint are worked out for contrast. */
+    fun withAccent(base: ExColors, family: ThemeFamily, accent: Color): ExColors {
+        val onAccent = if (accent.luminance() > 0.45f) Color(0xFF1B1030) else Color.White
+        val soft = lerp(base.background, accent, if (base.isDark) 0.28f else 0.2f)
+        return if (family == ThemeFamily.DARK_ACADEMIA) {
+            base.copy(accent = accent, onAccent = onAccent, accentSoft = soft, selection = accent, onSelection = onAccent)
+        } else {
+            base.copy(accent = accent, onAccent = onAccent, accentSoft = soft)
+        }
+    }
 
     fun of(family: ThemeFamily, dark: Boolean): ExColors = when (family) {
         ThemeFamily.DARK_ACADEMIA -> if (dark) academiaDark else academiaLight

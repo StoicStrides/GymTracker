@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -122,7 +123,7 @@ fun WorkoutScreen(
     val exercises by gymVm.exercises.collectAsStateWithLifecycle()
 
     when (val st = state) {
-        WorkoutState.Loading -> Box(Modifier.fillMaxSize().background(Ex.colors.background))
+        WorkoutState.Loading -> Box(Modifier.fillMaxSize().screenBackground())
         WorkoutState.Gone -> LaunchedEffect(Unit) { onClose() }
         is WorkoutState.Ready -> {
             // Active workouts open in the focused flow; Overview shows every exercise and set.
@@ -180,7 +181,7 @@ private fun WorkoutContent(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
             title = ui.workout.routineName ?: "Workout",
             subtitle = workoutSubtitle(ui),

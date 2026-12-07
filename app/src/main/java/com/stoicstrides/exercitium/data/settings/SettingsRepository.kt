@@ -38,6 +38,8 @@ class SettingsRepository(context: Context) {
         val autoRest = booleanPreferencesKey("auto_rest")
         val timerSound = booleanPreferencesKey("timer_sound")
         val customTimers = stringPreferencesKey("custom_timers")
+        val accentHex = stringPreferencesKey("accent_hex")
+        val candyPattern = stringPreferencesKey("candy_pattern")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -66,6 +68,8 @@ class SettingsRepository(context: Context) {
             customTimers = this[Keys.customTimers]?.let { csv ->
                 csv.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }
             } ?: d.customTimers,
+            accentHex = this[Keys.accentHex],
+            candyPattern = this[Keys.candyPattern].toEnum(d.candyPattern),
         )
     }
 
@@ -82,6 +86,9 @@ class SettingsRepository(context: Context) {
         this[Keys.autoRest] = s.autoRest
         this[Keys.timerSound] = s.timerSound
         this[Keys.customTimers] = s.customTimers.joinToString(",")
+        val hex = s.accentHex
+        if (hex != null) this[Keys.accentHex] = hex else remove(Keys.accentHex)
+        this[Keys.candyPattern] = s.candyPattern.name
     }
 }
 

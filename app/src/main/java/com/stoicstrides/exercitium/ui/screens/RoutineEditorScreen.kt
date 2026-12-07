@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,7 @@ fun RoutineEditorScreen(
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(title = "Routine", onBack = onClose)
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),

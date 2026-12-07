@@ -9,6 +9,12 @@ enum class ThemeFamily { DARK_ACADEMIA, CANDY_PINK }
 
 enum class DarkModePref { SYSTEM, LIGHT, DARK }
 
+/** Candy pink's background print. */
+enum class CandyPattern(val label: String) {
+    BOWS("Bows"), BUBBLES("Bubbles"), HEARTS("Hearts"), CLOUDS("Clouds"),
+    STARS("Stars"), GINGHAM("Gingham"), POLKA_DOTS("Polka dots"), GARDEN("Garden"),
+}
+
 enum class BackupReminder(val days: Int?) { OFF(null), WEEKLY(7), MONTHLY(30) }
 
 /**
@@ -27,6 +33,9 @@ data class AppSettings(
     val autoRest: Boolean = true,
     val timerSound: Boolean = true,
     val customTimers: List<Int> = listOf(30, 60, 120, 300),
+    /** Custom accent colour as "#RRGGBB", or null for the theme's own. */
+    val accentHex: String? = null,
+    val candyPattern: CandyPattern = CandyPattern.POLKA_DOTS,
 )
 
 /** True when the optional reminder is on and the last backup is older than its interval. */

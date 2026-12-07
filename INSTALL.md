@@ -216,3 +216,13 @@ Back up first (database upgrade).
 - [ ] Nothing appears in History until you tap **Save**. Back out instead and check nothing was saved.
 - [ ] **Take a photo** of a real sheet (or the screen). Check the values, correct any that are wrong, and save.
 - [ ] A photo with no readings shows a message, and you can still type the values in.
+
+## Themes checklist (0.8.0)
+
+- [ ] Settings → Theme: switch between Dark academia and Candy pink, each in Light and Dark.
+- [ ] Candy pink → Pattern: try all eight. Text stays easy to read on each.
+- [ ] Accent colour → Change: drag in the square and along the hue bar, type a hex code such as #2E9E8F,
+      then **Theme colour** to reset.
+- [ ] Buttons: Candy pink ones sink onto their edge when pressed. Dark academia ones dip slightly.
+- [ ] Look through every screen (workout, rest, graphs, body, calendar) in each theme for anything
+      hard to read, and send screenshots of anything that looks off.

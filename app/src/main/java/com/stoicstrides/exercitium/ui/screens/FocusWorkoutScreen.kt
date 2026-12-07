@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -125,7 +126,7 @@ fun FocusWorkout(
     val requestNotifications = LocalRequestNotifications.current
     LaunchedEffect(Unit) { requestNotifications() }
 
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
             title = ui.workout.routineName ?: "Workout",
             subtitle = workoutSubtitle(ui),

@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -105,7 +106,7 @@ fun ExerciseScreen(
     var editing by remember { mutableStateOf(false) }
     var goalDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
             title = e?.name ?: "",
             subtitle = e?.type?.label(),

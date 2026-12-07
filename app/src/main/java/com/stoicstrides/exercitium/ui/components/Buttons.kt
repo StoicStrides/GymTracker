@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,7 +69,12 @@ fun ExButton(
     val view = LocalView.current
     val c = Ex.colors
     val shape = Ex.shapes.button
-    val glossy = Ex.family == ThemeFamily.CANDY_PINK && kind == ButtonKind.Primary
+    val candy = Ex.family == ThemeFamily.CANDY_PINK
+    val glossy = candy && kind == ButtonKind.Primary
+    // Candy pink buttons have a chunky edge underneath and sink onto it when pressed.
+    val chunky = candy && kind != ButtonKind.Quiet
+    val pressDepth = ((1f - scale) / 0.06f).coerceIn(0f, 1f)
+    val edgeColour = if (kind == ButtonKind.Primary) c.outline else c.outline.copy(alpha = 0.8f)
     val bg = when (kind) {
         ButtonKind.Primary -> c.accent
         ButtonKind.Secondary -> c.surfaceRaised
@@ -81,11 +88,18 @@ fun ExButton(
     Row(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = if (chunky) 1f else scale
+                scaleY = if (chunky) 1f else scale
+                translationY = if (chunky) pressDepth * 3.dp.toPx() else 0f
                 alpha = if (enabled) 1f else 0.45f
             }
             .heightIn(min = 52.dp)
+            .drawBehind {
+                if (chunky) {
+                    val depth = (1f - pressDepth) * 4.dp.toPx()
+                    drawRoundRect(edgeColour, topLeft = Offset(0f, depth), size = size, cornerRadius = CornerRadius(size.height / 2))
+                }
+            }
             .clip(shape)
             .background(bg)
             .drawBehind {

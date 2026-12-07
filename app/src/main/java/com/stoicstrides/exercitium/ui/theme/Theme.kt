@@ -12,6 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.stoicstrides.exercitium.data.settings.CandyPattern
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
 
 @Immutable
@@ -41,6 +42,7 @@ private val LocalExColors = staticCompositionLocalOf { Palettes.of(ThemeFamily.D
 private val LocalExType = staticCompositionLocalOf { typeFor(ThemeFamily.DARK_ACADEMIA) }
 private val LocalExShapes = staticCompositionLocalOf { shapesFor(ThemeFamily.DARK_ACADEMIA) }
 private val LocalThemeFamily = staticCompositionLocalOf { ThemeFamily.DARK_ACADEMIA }
+val LocalPattern = staticCompositionLocalOf { CandyPattern.POLKA_DOTS }
 
 /** Shorthand: `Ex.colors.accent`, `Ex.type.title`, `Ex.shapes.card`. */
 object Ex {
@@ -61,9 +63,14 @@ fun ExercitiumTheme(
     family: ThemeFamily,
     dark: Boolean,
     reducedMotion: Boolean,
+    accentHex: String? = null,
+    pattern: CandyPattern = CandyPattern.POLKA_DOTS,
     content: @Composable () -> Unit,
 ) {
-    val colors = remember(family, dark) { Palettes.of(family, dark) }
+    val colors = remember(family, dark, accentHex) {
+        val base = Palettes.of(family, dark)
+        Palettes.parseHex(accentHex)?.let { Palettes.withAccent(base, family, it) } ?: base
+    }
     val type = remember(family) { typeFor(family) }
     val shapes = remember(family) { shapesFor(family) }
     val scheme = remember(colors) {
@@ -100,6 +107,7 @@ fun ExercitiumTheme(
         LocalExShapes provides shapes,
         LocalThemeFamily provides family,
         LocalReducedMotion provides reducedMotion,
+        LocalPattern provides pattern,
     ) {
         MaterialTheme(
             colorScheme = scheme,

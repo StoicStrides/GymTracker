@@ -1,6 +1,16 @@
 package com.stoicstrides.exercitium.ui.screens
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.stoicstrides.exercitium.data.settings.CandyPattern
+import com.stoicstrides.exercitium.ui.components.ColorPickerDialog
+import com.stoicstrides.exercitium.ui.theme.rememberPatternBrush
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +88,12 @@ fun SettingsScreen(
                 },
                 onSelect = { v -> onChange { it.copy(darkMode = v) } },
             )
-            MutedText("Phone follows the phone's own light or dark setting. The colour picker and patterns arrive in stage 6.")
+            MutedText("Phone follows the phone's own light or dark setting.")
+            AccentRow(settings, onChange)
+            if (settings.themeFamily == ThemeFamily.CANDY_PINK) {
+                FieldLabel("Pattern")
+                PatternGrid(settings.candyPattern) { p -> onChange { it.copy(candyPattern = p) } }
+            }
         }
 
         ExCard(title = "Units") {
@@ -241,4 +256,77 @@ private fun openAppSettings(context: Context) {
         .setData(Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
+}
+
+@Composable
+private fun AccentRow(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    val c = Ex.colors
+    var picking by remember { mutableStateOf(false) }
+    val themeDefault = remember(settings.themeFamily, c.isDark) {
+        com.stoicstrides.exercitium.ui.theme.Palettes.of(settings.themeFamily, c.isDark).accent
+    }
+    FieldLabel("Accent colour")
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .size(40.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(c.accent)
+                .border(2.dp, c.outline, androidx.compose.foundation.shape.CircleShape),
+        )
+        Text(
+            settings.accentHex ?: "Theme colour",
+            style = Ex.type.body,
+            color = c.text,
+            modifier = Modifier.weight(1f).padding(start = 12.dp),
+        )
+        ExButton("Change", onClick = { picking = true }, kind = ButtonKind.Quiet)
+    }
+    if (picking) {
+        ColorPickerDialog(
+            initial = c.accent,
+            themeDefault = themeDefault,
+            onDismiss = { picking = false },
+            onPick = { hex ->
+                picking = false
+                onChange { it.copy(accentHex = hex) }
+            },
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PatternGrid(current: CandyPattern, onPick: (CandyPattern) -> Unit) {
+    val c = Ex.colors
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CandyPattern.entries.forEach { p ->
+            val brush = rememberPatternBrush(p)
+            val selected = p == current
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        com.stoicstrides.exercitium.ui.theme.Haptics.tick(view)
+                        onPick(p)
+                    }
+                    .padding(4.dp),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .size(62.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.background)
+                        .background(brush)
+                        .border(if (selected) 3.dp else 1.dp, if (selected) c.selection else c.outline, RoundedCornerShape(14.dp)),
+                )
+                Text(p.label, style = Ex.type.bodySmall, color = if (selected) c.text else c.textMuted)
+            }
+        }
+    }
 }

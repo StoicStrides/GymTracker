@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.theme.screenBackground
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -178,7 +179,7 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
     }
     val canSave = ready && !anyInvalid && values.isNotEmpty()
 
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
             title = when {
                 importUri != null -> "Check imported reading"

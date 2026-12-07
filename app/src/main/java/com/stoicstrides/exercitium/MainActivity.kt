@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
                     family = settings.themeFamily,
                     dark = dark,
                     reducedMotion = reducedMotion,
+                    accentHex = settings.accentHex,
+                    pattern = settings.candyPattern,
                 ) {
                     AppRoot(
                         vm = vm,
