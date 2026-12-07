@@ -34,8 +34,19 @@ class GymRepository(
     suspend fun createExercise(exercise: Exercise): Long =
         dao.insertExercise(exercise.copy(id = 0, name = exercise.name.trim(), createdAt = clock()))
 
-    suspend fun updateExercise(exercise: Exercise) {
+    /**
+     * Saves changes. If the type changed, unticked sets in a workout in progress switch to the
+     * new type's values; ticked and past sets keep exactly what they recorded.
+     */
+    suspend fun updateExercise(exercise: Exercise) = db.withTransaction {
+        val before = dao.exercise(exercise.id)
         dao.updateExercise(exercise.copy(name = exercise.name.trim()))
+        if (before != null && before.type != exercise.type) {
+            dao.openSetsFor(exercise.id).forEach { s ->
+                val values = WorkoutLogic.valuesFrom(s, exercise.type, 20.0)
+                dao.updateSet(values.copy(id = s.id, workoutExerciseId = s.workoutExerciseId, position = s.position))
+            }
+        }
     }
 
     suspend fun isExerciseUsed(exerciseId: Long): Boolean = dao.workoutUsage(exerciseId) > 0

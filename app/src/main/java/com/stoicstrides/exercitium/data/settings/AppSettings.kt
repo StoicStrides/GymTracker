@@ -38,7 +38,11 @@ data class AppSettings(
     val candyPattern: CandyPattern = CandyPattern.POLKA_DOTS,
     /** This phone's colour changes, per theme and mode ("CANDY_PINK.DARK.BACKGROUND" to "#RRGGBB"). */
     val colorOverrides: Map<String, String> = emptyMap(),
+    /** Weights the steppers move between, in kg (a Matrix machine stack by default). Empty: plain steps. */
+    val weightStepsKg: List<Double> = MATRIX_STACK_KG,
 )
+
+val MATRIX_STACK_KG = listOf(14.0, 18.0, 23.0, 25.0, 27.0, 32.0, 37.0, 39.0, 45.0, 52.0, 59.0)
 
 /** True when the optional reminder is on and the last backup is older than its interval. */
 fun AppSettings.backupDue(nowMillis: Long): Boolean {

@@ -97,6 +97,28 @@ object Units {
         return gymValueToKg(next, unit)
     }
 
+    /**
+     * Steps through a ladder of set weights (such as a machine's stack), in kg.
+     * Below or above the ladder it moves in plain steps (2.5 kg or 5 lb) and joins the ladder at its ends.
+     */
+    fun stepGymWeightLadder(kg: Double, unit: GymWeightUnit, ladder: List<Double>, steps: Int): Double {
+        val rungs = ladder.filter { it > 0 }.distinct().sorted()
+        if (rungs.isEmpty()) return stepGymWeight(kg, unit, defaultGymStep(unit), steps)
+        val eps = 1e-6
+        var v = kg
+        repeat(kotlin.math.abs(steps)) {
+            val plain = stepGymWeight(v, unit, defaultGymStep(unit), if (steps > 0) 1 else -1)
+            v = if (steps > 0) {
+                if (v < rungs.first() - eps) minOf(plain, rungs.first())
+                else rungs.firstOrNull { it > v + eps } ?: plain
+            } else {
+                if (v > rungs.last() + eps) maxOf(plain, rungs.last())
+                else rungs.lastOrNull { it < v - eps } ?: plain
+            }
+        }
+        return v
+    }
+
     // ---- Distance ----
 
     fun formatDistance(metres: Double, unit: DistanceUnit): String = when (unit) {

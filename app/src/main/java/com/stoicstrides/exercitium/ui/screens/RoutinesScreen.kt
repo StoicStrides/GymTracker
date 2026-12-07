@@ -74,7 +74,7 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExe
     if (creating) {
         ExerciseEditDialog(
             initial = null,
-            typeLocked = false,
+            hasHistory = false,
             onDismiss = { creating = false },
             onSave = {
                 creating = false
@@ -87,7 +87,7 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExe
         used?.let { isUsed ->
             ExerciseEditDialog(
                 initial = e,
-                typeLocked = isUsed,
+                hasHistory = isUsed,
                 onDismiss = { editing = null },
                 onSave = {
                     editing = null

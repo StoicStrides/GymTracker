@@ -59,7 +59,7 @@ import com.stoicstrides.exercitium.ui.theme.Ex
 @Composable
 fun ExerciseEditDialog(
     initial: Exercise?,
-    typeLocked: Boolean,
+    hasHistory: Boolean,
     onDismiss: () -> Unit,
     onSave: (Exercise) -> Unit,
     onRemove: (() -> Unit)? = null,
@@ -101,7 +101,7 @@ fun ExerciseEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .selectable(selected = selected, enabled = !typeLocked || selected, role = Role.RadioButton) { type = t }
+                            .selectable(selected = selected, role = Role.RadioButton) { type = t }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -118,11 +118,17 @@ fun ExerciseEditDialog(
                         Text(
                             t.label(),
                             style = Ex.type.body,
-                            color = if (typeLocked && !selected) c.textMuted else c.text,
+                            color = c.text,
                         )
                     }
                 }
-                if (typeLocked) MutedText("The type is fixed once the exercise has been logged.")
+                if (hasHistory && initial != null && type != initial.type) {
+                    Text(
+                        "Past sets keep what they recorded. Unticked sets in a workout in progress switch to the new type.",
+                        style = Ex.type.bodySmall,
+                        color = c.danger,
+                    )
+                }
                 if (type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS) {
                     OutlinedTextField(
                         value = pace,
@@ -253,7 +259,7 @@ fun ExercisePickerSheet(
         ExerciseEditDialog(
             initial = null,
             initialName = query.trim(),
-            typeLocked = false,
+            hasHistory = false,
             onDismiss = { creating = false },
             onSave = { e ->
                 creating = false

@@ -125,6 +125,7 @@ fun SettingsScreen(
                 },
                 onSelect = { v -> onChange { it.copy(gymWeightUnit = v) } },
             )
+            WeightStepsField(settings, onChange)
             FieldLabel("Distance")
             SegmentedChoice(
                 options = DistanceUnit.entries,
@@ -294,6 +295,37 @@ private fun PatternGrid(current: CandyPattern, onPick: (CandyPattern) -> Unit) {
                 )
                 Text(p.label, style = Ex.type.bodySmall, color = if (selected) c.text else c.textMuted)
             }
+        }
+    }
+}
+
+@Composable
+private fun WeightStepsField(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    val current = settings.weightStepsKg.joinToString(", ") { Units.formatNumber(it, 2) }
+    var text by remember(current) { mutableStateOf(current) }
+    val parts = text.split(',', ' ', ';').filter { it.isNotBlank() }
+    val parsed = parts.map { Units.parseDecimal(it) }
+    val valid = parsed.all { it != null && it > 0 }
+    FieldLabel("Weight steps (kg)")
+    androidx.compose.material3.OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        isError = !valid,
+        textStyle = Ex.type.body.copy(color = Ex.colors.text),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    MutedText("+ and \u2212 move between these weights, like a machine's stack. Outside them, steps of 2.5 kg (5 lb). Empty means plain steps.")
+    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (valid && text != current) {
+            ExButton("Save steps", onClick = {
+                val steps = parsed.filterNotNull().distinct().sorted()
+                onChange { it.copy(weightStepsKg = steps) }
+            })
+        }
+        if (settings.weightStepsKg != com.stoicstrides.exercitium.data.settings.MATRIX_STACK_KG) {
+            ExButton("Use Matrix stack", onClick = {
+                onChange { it.copy(weightStepsKg = com.stoicstrides.exercitium.data.settings.MATRIX_STACK_KG) }
+            }, kind = ButtonKind.Quiet)
         }
     }
 }

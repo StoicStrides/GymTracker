@@ -12,7 +12,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,10 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -222,6 +218,7 @@ private fun WorkoutContent(
         ) {
             items(ui.exercises, key = { it.entry.id }) { row ->
                 ExerciseBlock(
+                    active = ui.active,
                     row = row,
                     sets = ui.setsFor(row.entry.id),
                     selectedId = selectedId,
@@ -311,7 +308,7 @@ internal fun WorkoutDialogHost(
             exercise?.let { e ->
                 ExerciseEditDialog(
                     initial = e,
-                    typeLocked = true,
+                    hasHistory = true,
                     onDismiss = { setDialog(null) },
                     onSave = { updated ->
                         setDialog(null)
@@ -457,6 +454,7 @@ private fun ExerciseBlock(
     onSkip: (Boolean) -> Unit,
     onEditExercise: () -> Unit,
     onRemove: () -> Unit,
+    active: Boolean = true,
 ) {
     val c = Ex.colors
     val skipped = row.entry.status == ExerciseStatus.SKIPPED
@@ -519,7 +517,7 @@ private fun ExerciseBlock(
             Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sets.forEachIndexed { index, set ->
                     androidx.compose.runtime.key(set.id) {
-                        SwipeableSetRow(
+                        SetRow(
                             number = index + 1,
                             set = set,
                             type = row.exerciseType,
@@ -528,59 +526,16 @@ private fun ExerciseBlock(
                             onSelect = { onSelect(set.id) },
                             onToggle = { onToggle(set) },
                             onDelete = { onDeleteSet(set.id) },
+                            active = active,
                         )
                     }
                 }
-                ExButton("Add set", onClick = onAddSet, kind = ButtonKind.Quiet, icon = Icons.Filled.Add)
+                if (active) ExButton("Add set", onClick = onAddSet, kind = ButtonKind.Quiet, icon = Icons.Filled.Add)
             }
         }
     }
 }
 
-@Composable
-private fun SwipeableSetRow(
-    number: Int,
-    set: WorkoutSet,
-    type: ExerciseType,
-    settings: AppSettings,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    onToggle: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val c = Ex.colors
-    val dismiss = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                onDelete()
-                true
-            } else {
-                false
-            }
-        },
-    )
-    SwipeToDismissBox(
-        state = dismiss,
-        backgroundContent = {
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(c.danger)
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = c.background)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = c.background)
-            }
-        },
-    ) {
-        SetRow(number, set, type, settings, selected, onSelect, onToggle, onDelete)
-    }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun SetRow(
     number: Int,
@@ -591,38 +546,45 @@ internal fun SetRow(
     onSelect: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
+    active: Boolean = true,
 ) {
+    // Changing or deleting a set is behind the ⋮ menu, so a stray tap never edits anything.
     val c = Ex.colors
     var menuOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .clip(shape)
-                .background(if (set.isDone) c.accentSoft else c.surfaceRaised)
-                .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.outline, shape)
-                .combinedClickable(
-                    onClick = onSelect,
-                    onLongClick = { menuOpen = true },
-                    onLongClickLabel = "Set options",
-                )
-                .padding(start = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("$number", style = Ex.type.label, color = c.textMuted, modifier = Modifier.width(24.dp))
-            Text(
-                WorkoutLogic.summary(type, set, settings.gymWeightUnit, settings.distanceUnit),
-                style = Ex.type.body,
-                color = c.text,
-                modifier = Modifier.weight(1f),
-            )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(shape)
+            .background(if (set.isDone) c.accentSoft else c.surfaceRaised)
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.outline, shape)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$number", style = Ex.type.label, color = c.textMuted, modifier = Modifier.width(24.dp))
+        Text(
+            WorkoutLogic.summary(type, set, settings.gymWeightUnit, settings.distanceUnit),
+            style = Ex.type.body,
+            color = c.text,
+            modifier = Modifier.weight(1f),
+        )
+        if (active) {
             TickCircle(done = set.isDone, onToggle = onToggle)
+        } else if (set.isDone) {
+            Icon(Icons.Filled.Check, contentDescription = "Done", tint = c.accent, modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(text = { Text(if (set.isDone) "Untick" else "Tick") }, onClick = { menuOpen = false; onToggle() })
-            DropdownMenuItem(text = { Text("Delete set", color = c.danger) }, onClick = { menuOpen = false; onDelete() })
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Set $number options", tint = c.icon)
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onSelect() })
+                if (active) {
+                    DropdownMenuItem(text = { Text(if (set.isDone) "Untick" else "Tick") }, onClick = { menuOpen = false; onToggle() })
+                }
+                DropdownMenuItem(text = { Text("Delete set", color = c.danger) }, onClick = { menuOpen = false; onDelete() })
+            }
         }
     }
 }
@@ -791,7 +753,7 @@ internal fun FieldStepper(
         text = text,
         unit = unit,
         label = label,
-        onStep = { steps -> vm.step(set, field, steps, gym, dist) },
+        onStep = { steps -> vm.step(set, field, steps, settings) },
         onTapValue = { onType(set.id, field) },
     )
 }

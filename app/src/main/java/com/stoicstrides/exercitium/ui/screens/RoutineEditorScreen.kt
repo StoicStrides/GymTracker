@@ -21,7 +21,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -73,28 +80,39 @@ fun RoutineEditorScreen(
         if (name == null && routine != null) name = routine?.name
     }
     var picking by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().screenBackground()) {
-        TopBar(title = "Routine", onBack = onClose)
+        TopBar(
+            title = "Routine",
+            onBack = onClose,
+            actions = {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Routine options", tint = c.icon)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Rename") }, onClick = {
+                            menuOpen = false
+                            renaming = true
+                        })
+                        DropdownMenuItem(text = { Text("Delete routine", color = c.danger) }, onClick = {
+                            menuOpen = false
+                            confirmDelete = true
+                        })
+                    }
+                }
+            },
+        )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "name") {
-                OutlinedTextField(
-                    value = name ?: "",
-                    onValueChange = {
-                        name = it
-                        vm.rename(it.trim().ifBlank { "Untitled routine" })
-                    },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    textStyle = Ex.type.title.copy(color = c.text),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Text(routine?.name ?: "", style = Ex.type.display.copy(fontSize = 30.sp, lineHeight = 36.sp), color = c.text)
             }
             if (items.isEmpty()) {
                 item(key = "empty") { MutedText("No exercises yet. Add the ones this routine uses.") }
@@ -117,9 +135,6 @@ fun RoutineEditorScreen(
                     icon = Icons.Filled.Add,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            item(key = "delete") {
-                ExButton("Delete routine", onClick = { confirmDelete = true }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
             }
         }
         Column(Modifier.fillMaxWidth().background(c.surface)) {
@@ -154,6 +169,31 @@ fun RoutineEditorScreen(
             onDismiss = { picking = false },
         )
     }
+    if (renaming) {
+        var text by remember { mutableStateOf(routine?.name ?: "") }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            containerColor = c.surfaceRaised,
+            title = { Text("Rename routine", style = Ex.type.title, color = c.text) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    textStyle = Ex.type.body.copy(color = c.text),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = text.isNotBlank(), onClick = {
+                    vm.rename(text.trim())
+                    renaming = false
+                }) { Text("Save", style = Ex.type.label) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel", style = Ex.type.label) } },
+        )
+    }
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete ${routine?.name ?: "routine"}?",
@@ -178,47 +218,47 @@ private fun RoutineItemRow(
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
+    // Changes are behind ⋮ so nothing shifts by accident.
     val c = Ex.colors
-    val view = LocalView.current
     val shape = Ex.shapes.card
-    Column(
+    var open by remember { mutableStateOf(false) }
+    var editingSets by remember { mutableStateOf(false) }
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(c.surface)
             .border(Ex.shapes.cardBorder, c.outline, shape)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(item.exerciseName, style = Ex.type.body, color = c.text)
-                MutedText(item.exerciseType.label())
+        Column(Modifier.weight(1f)) {
+            Text(item.exerciseName, style = Ex.type.body, color = c.text)
+            MutedText("${item.exerciseType.label()} \u00b7 ${item.entry.targetSets} ${if (item.entry.targetSets == 1) "set" else "sets"}")
+        }
+        Box {
+            IconButton(onClick = { open = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${item.exerciseName}", tint = c.icon)
             }
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Close, contentDescription = "Remove ${item.exerciseName}", tint = c.icon)
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("Change sets") }, onClick = { open = false; editingSets = true })
+                if (!isFirst) DropdownMenuItem(text = { Text("Move up") }, onClick = { open = false; onMove(-1) })
+                if (!isLast) DropdownMenuItem(text = { Text("Move down") }, onClick = { open = false; onMove(1) })
+                DropdownMenuItem(text = { Text("Remove", color = c.danger) }, onClick = { open = false; onRemove() })
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { Haptics.tick(view); onSets(item.entry.targetSets - 1) }, enabled = item.entry.targetSets > 1) {
-                Text("−", style = Ex.type.title, color = c.accent)
-            }
-            Text(
-                "${item.entry.targetSets} ${if (item.entry.targetSets == 1) "set" else "sets"}",
-                style = Ex.type.label,
-                color = c.text,
-                modifier = Modifier.width(64.dp),
-            )
-            IconButton(onClick = { Haptics.tick(view); onSets(item.entry.targetSets + 1) }, enabled = item.entry.targetSets < 20) {
-                Text("+", style = Ex.type.title, color = c.accent)
-            }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = { onMove(-1) }, enabled = !isFirst) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up", tint = if (isFirst) c.outline else c.icon)
-                }
-                IconButton(onClick = { onMove(1) }, enabled = !isLast) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down", tint = if (isLast) c.outline else c.icon)
-                }
-            }
-        }
+    }
+    if (editingSets) {
+        com.stoicstrides.exercitium.ui.components.NumberEntryDialog(
+            title = "Sets for ${item.exerciseName}",
+            initial = item.entry.targetSets.toString(),
+            suffix = "sets",
+            wholeNumbersOnly = true,
+            onDismiss = { editingSets = false },
+            onConfirm = { v ->
+                editingSets = false
+                onSets(v.toInt().coerceIn(1, 20))
+            },
+        )
     }
 }

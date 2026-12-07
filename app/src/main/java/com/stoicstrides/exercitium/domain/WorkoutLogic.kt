@@ -119,8 +119,28 @@ object WorkoutLogic {
     private fun timed(set: WorkoutSet): String =
         set.durationSec?.takeIf { it > 0 }?.let { " · ${Units.formatDuration(it)}" } ?: ""
 
-    /** "60 kg × 8 · 0:42", "12 reps", "1:30", "5 km in 28:30". */
-    fun summary(type: ExerciseType, set: WorkoutSet, gym: GymWeightUnit, distance: DistanceUnit): String = when (type) {
+    /**
+     * "60 kg × 8 · 0:42", "12 reps", "1:30", "5 km in 28:30". A set logged before the exercise's
+     * type was changed is described by whatever it recorded.
+     */
+    fun summary(type: ExerciseType, set: WorkoutSet, gym: GymWeightUnit, distance: DistanceUnit): String {
+        val missing = when (type) {
+            ExerciseType.WEIGHT_REPS -> set.reps == null
+            ExerciseType.REPS -> set.reps == null
+            ExerciseType.TIME -> set.durationSec == null
+            ExerciseType.DISTANCE_TIME -> set.distanceM == null
+        }
+        return if (missing) describe(set, gym, distance) else typedSummary(type, set, gym, distance)
+    }
+
+    private fun describe(set: WorkoutSet, gym: GymWeightUnit, distance: DistanceUnit): String = listOfNotNull(
+        set.weightKg?.let { Units.formatGymWeight(it, gym) },
+        set.reps?.let { "$it reps" },
+        set.distanceM?.let { Units.formatDistance(it, distance) },
+        set.durationSec?.let { Units.formatDuration(it) },
+    ).joinToString(" \u00b7 ").ifBlank { "\u2014" }
+
+    private fun typedSummary(type: ExerciseType, set: WorkoutSet, gym: GymWeightUnit, distance: DistanceUnit): String = when (type) {
         ExerciseType.WEIGHT_REPS -> "${Units.formatGymWeight(set.weightKg ?: 0.0, gym)} × ${set.reps ?: 0}${timed(set)}"
         ExerciseType.REPS -> "${set.reps ?: 0} reps${timed(set)}"
         ExerciseType.TIME -> Units.formatDuration(set.durationSec ?: 0)
@@ -130,9 +150,17 @@ object WorkoutLogic {
     }
 
     /** Applies [steps] stepper presses to one field, in the display unit. */
-    fun step(set: WorkoutSet, field: SetField, steps: Int, gym: GymWeightUnit, distance: DistanceUnit, durationStep: Int): WorkoutSet =
+    fun step(
+        set: WorkoutSet,
+        field: SetField,
+        steps: Int,
+        gym: GymWeightUnit,
+        distance: DistanceUnit,
+        durationStep: Int,
+        weightLadderKg: List<Double> = emptyList(),
+    ): WorkoutSet =
         when (field) {
-            SetField.WEIGHT -> set.copy(weightKg = Units.stepGymWeight(set.weightKg ?: 0.0, gym, Units.defaultGymStep(gym), steps))
+            SetField.WEIGHT -> set.copy(weightKg = Units.stepGymWeightLadder(set.weightKg ?: 0.0, gym, weightLadderKg, steps))
             SetField.REPS -> set.copy(reps = ((set.reps ?: 0) + steps).coerceIn(0, 9999))
             SetField.DURATION -> set.copy(durationSec = ((set.durationSec ?: 0) + steps * durationStep).coerceIn(0, 24 * 3600))
             SetField.DISTANCE -> set.copy(distanceM = Units.stepDistance(set.distanceM ?: 0.0, distance, steps))

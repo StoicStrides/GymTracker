@@ -207,6 +207,27 @@ class GymRepositoryTest {
     }
 
     @Test
+    fun changingTypeKeepsHistoryAndConvertsOpenSets() = runBlocking {
+        val hold = exercise("Hold", ExerciseType.TIME)
+        val r = routine(hold)
+        val past = repo.startWorkout(r, 20.0)
+        setsOf(past).forEach { repo.setDone(it.id, true) }
+        repo.finishWorkout(past)
+        val open = repo.startWorkout(r, 20.0)
+
+        repo.updateExercise(repo.dao.exercise(hold)!!.copy(type = ExerciseType.REPS))
+
+        assertTrue("past sets keep their time", setsOf(past).all { it.durationSec == 30 && it.reps == null })
+        assertTrue("open sets get reps", setsOf(open).all { it.reps == 10 })
+        val summary = com.stoicstrides.exercitium.domain.WorkoutLogic.summary(
+            ExerciseType.REPS, setsOf(past).first(),
+            com.stoicstrides.exercitium.domain.units.GymWeightUnit.KILOGRAMS,
+            com.stoicstrides.exercitium.domain.units.DistanceUnit.KILOMETRES,
+        )
+        assertEquals("old sets still read sensibly", "0:30", summary)
+    }
+
+    @Test
     fun goalsSetChangeAndClear() = runBlocking {
         val squat = exercise("Squat")
         repo.setGoal("EXERCISE", squat, "HEAVIEST", 100.0)

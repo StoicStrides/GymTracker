@@ -194,6 +194,14 @@ interface GymDao {
     )
     suspend fun lastCompletedSets(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSet>
 
+    /** Unticked sets of an exercise in workouts still in progress. */
+    @Query(
+        """SELECT s.* FROM sets s JOIN workout_exercises we ON we.id = s.workoutExerciseId
+           JOIN workouts w ON w.id = we.workoutId
+           WHERE we.exerciseId = :exerciseId AND s.completedAt IS NULL AND w.endedAt IS NULL""",
+    )
+    suspend fun openSetsFor(exerciseId: Long): List<WorkoutSet>
+
     // ---- History, personal bests and graphs ----
 
     /** Every ticked set of an exercise, with its day. Personal bests are worked out from these. */

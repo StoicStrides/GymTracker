@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -112,8 +114,17 @@ fun ExerciseScreen(
             subtitle = e?.type?.label(),
             onBack = onClose,
             actions = {
-                IconButton(onClick = { editing = true }, enabled = e != null) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit exercise", tint = c.icon)
+                var open by remember { mutableStateOf(false) }
+                androidx.compose.foundation.layout.Box {
+                    IconButton(onClick = { open = true }, enabled = e != null) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Exercise options", tint = c.icon)
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuItem(text = { Text("Edit exercise") }, onClick = {
+                            open = false
+                            editing = true
+                        })
+                    }
                 }
             },
         )
@@ -174,8 +185,24 @@ fun ExerciseScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MutedText(if (goal != null) "Goal: ${fmt(goal)}" else "No goal for ${metric.label.lowercase()}", Modifier.weight(1f))
-                    ExButton(if (goal != null) "Change" else "Set goal", onClick = { goalDialog = true }, kind = ButtonKind.Quiet)
-                    if (goal != null) ExButton("Remove", onClick = { vm.setGoal(metric, null) }, kind = ButtonKind.Quiet)
+                    var open by remember { mutableStateOf(false) }
+                    androidx.compose.foundation.layout.Box {
+                        IconButton(onClick = { open = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Goal options", tint = c.icon)
+                        }
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            DropdownMenuItem(text = { Text(if (goal != null) "Change goal" else "Set goal") }, onClick = {
+                                open = false
+                                goalDialog = true
+                            })
+                            if (goal != null) {
+                                DropdownMenuItem(text = { Text("Remove goal", color = c.danger) }, onClick = {
+                                    open = false
+                                    vm.setGoal(metric, null)
+                                })
+                            }
+                        }
+                    }
                 }
             }
 
@@ -205,7 +232,7 @@ fun ExerciseScreen(
         used?.let { isUsed ->
             ExerciseEditDialog(
                 initial = e,
-                typeLocked = isUsed,
+                hasHistory = isUsed,
                 onDismiss = { editing = false },
                 onSave = {
                     editing = false

@@ -89,4 +89,21 @@ class UnitsTest {
         assertNull(Units.parseStonePounds("11 15"))
         assertNull(Units.parseStonePounds("eleven"))
     }
+
+    @Test
+    fun matrixStackSteps() {
+        val ladder = listOf(14.0, 18.0, 23.0, 25.0, 27.0, 32.0, 37.0, 39.0, 45.0, 52.0, 59.0)
+        val kg = GymWeightUnit.KILOGRAMS
+        assertEquals(18.0, Units.stepGymWeightLadder(14.0, kg, ladder, 1), 0.0)
+        assertEquals(25.0, Units.stepGymWeightLadder(14.0, kg, ladder, 3), 0.0)
+        assertEquals(37.0, Units.stepGymWeightLadder(39.0, kg, ladder, -1), 0.0)
+        assertEquals("off-stack values join the next rung", 23.0, Units.stepGymWeightLadder(20.0, kg, ladder, 1), 0.0)
+        assertEquals(18.0, Units.stepGymWeightLadder(20.0, kg, ladder, -1), 0.0)
+        assertEquals("above the stack: plain steps", 61.5, Units.stepGymWeightLadder(59.0, kg, ladder, 1), 0.0)
+        assertEquals("coming back down lands on the top rung", 59.0, Units.stepGymWeightLadder(60.0, kg, ladder, -1), 0.0)
+        assertEquals("below the stack: plain steps", 11.5, Units.stepGymWeightLadder(14.0, kg, ladder, -1), 0.0)
+        assertEquals(14.0, Units.stepGymWeightLadder(12.5, kg, ladder, 1), 0.0)
+        assertEquals(0.0, Units.stepGymWeightLadder(1.0, kg, ladder, -1), 0.0)
+        assertEquals("empty ladder: plain steps", 22.5, Units.stepGymWeightLadder(20.0, kg, emptyList(), 1), 0.0)
+    }
 }

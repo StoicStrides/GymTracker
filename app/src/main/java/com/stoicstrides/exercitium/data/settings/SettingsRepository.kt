@@ -44,6 +44,7 @@ class SettingsRepository(context: Context) {
         val accentHex = stringPreferencesKey("accent_hex")
         val candyPattern = stringPreferencesKey("candy_pattern")
         val colorOverrides = stringPreferencesKey("color_overrides")
+        val weightSteps = stringPreferencesKey("weight_steps")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -77,6 +78,9 @@ class SettingsRepository(context: Context) {
             colorOverrides = this[Keys.colorOverrides]?.let { json ->
                 runCatching { Json.decodeFromString(overridesSerializer, json) }.getOrNull()
             } ?: emptyMap(),
+            weightStepsKg = this[Keys.weightSteps]?.let { csv ->
+                csv.split(',').mapNotNull { it.trim().toDoubleOrNull() }.filter { it > 0 }.distinct().sorted()
+            } ?: d.weightStepsKg,
         )
     }
 
@@ -97,6 +101,7 @@ class SettingsRepository(context: Context) {
         if (hex != null) this[Keys.accentHex] = hex else remove(Keys.accentHex)
         this[Keys.candyPattern] = s.candyPattern.name
         this[Keys.colorOverrides] = Json.encodeToString(overridesSerializer, s.colorOverrides)
+        this[Keys.weightSteps] = s.weightStepsKg.joinToString(",")
     }
 }
 

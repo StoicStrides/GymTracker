@@ -295,10 +295,15 @@ class WorkoutViewModel(
         chosenSetId.value = setId
     }
 
-    fun step(set: WorkoutSet, field: SetField, steps: Int, gym: GymWeightUnit, distance: DistanceUnit) {
+    fun step(set: WorkoutSet, field: SetField, steps: Int, settings: AppSettings) {
         val type = ui()?.rowForSet(set)?.exerciseType ?: return
         viewModelScope.launch {
-            repo.editSet(set.id) { WorkoutLogic.step(it, field, steps, gym, distance, WorkoutLogic.durationStep(type)) }
+            repo.editSet(set.id) {
+                WorkoutLogic.step(
+                    it, field, steps, settings.gymWeightUnit, settings.distanceUnit,
+                    WorkoutLogic.durationStep(type), settings.weightStepsKg,
+                )
+            }
         }
     }
 

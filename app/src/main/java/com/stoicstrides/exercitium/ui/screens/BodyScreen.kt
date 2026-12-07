@@ -3,7 +3,15 @@ package com.stoicstrides.exercitium.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.stoicstrides.exercitium.ui.components.ChartSeries
+import com.stoicstrides.exercitium.ui.components.MultiLineChart
 import androidx.compose.ui.platform.LocalContext
 import com.stoicstrides.exercitium.data.sheet.SheetReader
 import androidx.compose.foundation.layout.Column
@@ -139,20 +147,11 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
     var managing by remember { mutableStateOf(false) }
     val today = remember { LocalDate.now().toEpochDay() }
 
+    var together by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<EntryWithValues?>(null) }
+
     ScreenColumn {
         ScreenHeader("Body")
-        ExButton(
-            "Add reading",
-            onClick = { onOpenEntry(0L) },
-            icon = Icons.Filled.Add,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-        )
-        ExButton(
-            "Import result sheet",
-            onClick = { importChoice = true },
-            kind = ButtonKind.Secondary,
-            modifier = Modifier.fillMaxWidth(),
-        )
 
         if (loaded != null && entries.isEmpty()) {
             MutedText("Add your first reading: weight, muscle, fat, hydration, or whatever your gym machine gives you.")
@@ -169,7 +168,7 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
                                     listOfNotNull(
                                         LocalDate.ofEpochDay(latest.entry.epochDay).format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)),
                                         BodyStats.change(m, latest, unit),
-                                    ).joinToString(" · "),
+                                    ).joinToString(" \u00b7 "),
                                 )
                             }
                             Text(BodyStats.format(m, latest.value, unit), style = Ex.type.title, color = c.accent)
@@ -179,6 +178,12 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
             }
 
             ExCard(title = "Graphs") {
+                com.stoicstrides.exercitium.ui.components.SegmentedChoice(
+                    options = listOf(false, true),
+                    current = together,
+                    label = { if (it) "All together" else "Separate" },
+                    onSelect = { together = it },
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     active.forEach { m ->
                         ExButton(
@@ -199,38 +204,100 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
                         )
                     }
                 }
-                active.filter { it.showOnGraph }.forEach { m ->
-                    val points = remember(entries, m.id, range) {
-                        BodyStats.series(entries, m.id).filter { range.days == null || it.epochDay >= today - range.days }
-                    }
-                    if (points.isNotEmpty()) {
-                        val goal = goals.firstOrNull { it.metric == m.code }?.value
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(m.name, style = Ex.type.label, color = c.text, modifier = Modifier.weight(1f))
-                            ExButton(
-                                if (goal != null) "Goal ${BodyStats.format(m, goal, unit)}" else "Set goal",
-                                onClick = { goalFor = m },
-                                kind = ButtonKind.Quiet,
-                            )
-                            if (goal != null) ExButton("Remove", onClick = { vm.setGoal(m, null) }, kind = ButtonKind.Quiet)
-                        }
-                        LineChart(
-                            points = points,
-                            goal = goal,
+                fun inRange(points: List<com.stoicstrides.exercitium.domain.ChartPoint>) =
+                    points.filter { range.days == null || it.epochDay >= today - range.days }
+                if (together) {
+                    val series = active.filter { it.showOnGraph && it.code in TOGETHER_COLOURS }.map { m ->
+                        ChartSeries(
+                            label = m.name,
+                            color = TOGETHER_COLOURS.getValue(m.code),
+                            points = inRange(BodyStats.series(entries, m.id)),
+                            rightAxis = m.kind != MeasureKind.BODY_WEIGHT,
                             format = { BodyStats.format(m, it, unit) },
-                            height = 140.dp,
-                            leftPad = if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) 92.dp else 64.dp,
                         )
+                    }
+                    MultiLineChart(
+                        series = series,
+                        leftPad = if (unit == BodyWeightUnit.STONE_POUNDS) 92.dp else 64.dp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        series.filter { it.points.isNotEmpty() }.forEach { s ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier
+                                        .size(12.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(s.color),
+                                )
+                                Text(
+                                    " ${s.label}" + if (s.rightAxis) " (right)" else " (left)",
+                                    style = Ex.type.bodySmall,
+                                    color = c.text,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    active.filter { it.showOnGraph }.forEach { m ->
+                        val points = remember(entries, m.id, range) { inRange(BodyStats.series(entries, m.id)) }
+                        if (points.isNotEmpty()) {
+                            val goal = goals.firstOrNull { it.metric == m.code }?.value
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(m.name, style = Ex.type.label, color = c.text)
+                                    if (goal != null) MutedText("Goal ${BodyStats.format(m, goal, unit)}")
+                                }
+                                GoalMenu(hasGoal = goal != null, onSet = { goalFor = m }, onRemove = { vm.setGoal(m, null) })
+                            }
+                            LineChart(
+                                points = points,
+                                goal = goal,
+                                format = { BodyStats.format(m, it, unit) },
+                                height = 140.dp,
+                                leftPad = if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) 92.dp else 64.dp,
+                            )
+                        }
                     }
                 }
             }
+        }
 
+        ExButton(
+            "Add reading",
+            onClick = { onOpenEntry(0L) },
+            icon = Icons.Filled.Add,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        )
+        ExButton(
+            "Import result sheet",
+            onClick = { importChoice = true },
+            kind = ButtonKind.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (entries.isNotEmpty()) {
             ExCard(title = "History") {
-                entries.take(20).forEach { e -> EntryRow(e, active, unit) { onOpenEntry(e.entry.id) } }
+                entries.take(20).forEach { e ->
+                    EntryRow(e, active, unit, onEdit = { onOpenEntry(e.entry.id) }, onDelete = { deleting = e })
+                }
             }
         }
 
         ExButton("Manage readings", onClick = { managing = true }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+    }
+
+    deleting?.let { e ->
+        ConfirmDialog(
+            title = "Delete this reading?",
+            text = "All the readings from ${LocalDate.ofEpochDay(e.entry.epochDay).format(entryDate)} will be removed.",
+            confirmLabel = "Delete",
+            danger = true,
+            onConfirm = {
+                deleting = null
+                vm.deleteEntry(e.entry.id) {}
+            },
+            onDismiss = { deleting = null },
+        )
     }
 
     goalFor?.let { m ->
@@ -267,14 +334,53 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
 }
 
 @Composable
-private fun EntryRow(e: EntryWithValues, measures: List<BodyMeasure>, unit: BodyWeightUnit, onClick: () -> Unit) {
-    ListRow(
-        title = LocalDate.ofEpochDay(e.entry.epochDay).format(entryDate),
-        subtitle = measures.mapNotNull { m -> e.values[m.id]?.let { "${m.name} ${BodyStats.format(m, it, unit)}" } }
-            .joinToString(" · ").ifBlank { "No readings" },
-        onClick = onClick,
-    )
+private fun EntryRow(e: EntryWithValues, measures: List<BodyMeasure>, unit: BodyWeightUnit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val c = Ex.colors
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(LocalDate.ofEpochDay(e.entry.epochDay).format(entryDate), style = Ex.type.body, color = c.text)
+            MutedText(
+                measures.mapNotNull { m -> e.values[m.id]?.let { "${m.name} ${BodyStats.format(m, it, unit)}" } }
+                    .joinToString(" \u00b7 ").ifBlank { "No readings" },
+            )
+        }
+        androidx.compose.foundation.layout.Box {
+            androidx.compose.material3.IconButton(onClick = { open = true }) {
+                androidx.compose.material3.Icon(Icons.Filled.MoreVert, contentDescription = "Reading options", tint = c.icon)
+            }
+            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Edit") }, onClick = { open = false; onEdit() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", color = c.danger) }, onClick = { open = false; onDelete() })
+            }
+        }
+    }
 }
+
+@Composable
+private fun GoalMenu(hasGoal: Boolean, onSet: () -> Unit, onRemove: () -> Unit) {
+    val c = Ex.colors
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.IconButton(onClick = { open = true }) {
+            androidx.compose.material3.Icon(Icons.Filled.MoreVert, contentDescription = "Goal options", tint = c.icon)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text(if (hasGoal) "Change goal" else "Set goal") }, onClick = { open = false; onSet() })
+            if (hasGoal) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Remove goal", color = c.danger) }, onClick = { open = false; onRemove() })
+            }
+        }
+    }
+}
+
+/** Fixed colours for the all-together graph. */
+private val TOGETHER_COLOURS = mapOf(
+    "weight" to Color(0xFF8E5CFF),
+    "fat" to Color(0xFFF2C230),
+    "muscle" to Color(0xFFE5484D),
+    "hydration" to Color(0xFF3D8BFD),
+)
 
 /** Goal entry in the person's units. */
 @Composable
