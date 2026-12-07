@@ -76,7 +76,8 @@ object SheetParser {
     private val time = Regex("(?<!\\d)(\\d{1,2})[:.](\\d{2})\\s*(am|pm|a\\.m\\.|p\\.m\\.)?")
 
     /** UK order for numeric dates (day/month/year). */
-    fun findDateTime(text: String): LocalDateTime? {
+    fun findDateTime(input: String): LocalDateTime? {
+        val text = input.lowercase()
         val date: LocalDate
         val after: Int
         val w = wordDate.find(text)
