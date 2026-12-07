@@ -2,7 +2,7 @@
 
 A minimal, fully offline gym planner for two phones. Native Android (Kotlin, Jetpack Compose).
 
-Install and test instructions: see [INSTALL.md](INSTALL.md).
+Install and test instructions: see [INSTALL.md](INSTALL.md). Releases with the APK: https://github.com/StoicStrides/GymTracker/releases
 
 ## Build
 

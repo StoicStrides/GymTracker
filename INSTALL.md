@@ -1,0 +1,108 @@
+# Installing and testing Exercitium
+
+## Part 1: One-time setup (on the Windows PC, about 5 minutes)
+
+GitHub builds the app, and it needs the app's signing key to do that. The key proves that each
+update comes from the same source, so Android lets the update install over the old version
+**without wiping your data**. If the key is ever lost, the only way to update is to uninstall,
+which deletes the data on that phone (a backup file would still bring it back).
+
+You'll have three key files:
+
+- `exercitium-release.p12`: the key itself
+- `keystore-base64.txt`: the same key as text, for pasting into GitHub
+- `keystore-password.txt`: its password
+
+### 1. Keep the key files safe
+
+Save all three files somewhere private that isn't on either phone, such as a password manager
+(as attachments) or an encrypted USB stick. Keep two copies. Don't email them or put them in
+the repository.
+
+### 2. Add the key to GitHub
+
+1. Open https://github.com/StoicStrides/GymTracker in your browser and sign in.
+2. Click **Settings** (the tab along the top of the repository, not your account settings).
+3. In the left menu, click **Secrets and variables**, then **Actions**.
+4. Click **New repository secret**.
+   - Name: `EXERCITIUM_KEYSTORE_BASE64`
+   - Secret: open `keystore-base64.txt` in Notepad, press **Ctrl+A** then **Ctrl+C**, and paste it here.
+   - Click **Add secret**.
+5. Click **New repository secret** again.
+   - Name: `EXERCITIUM_KEYSTORE_PASSWORD`
+   - Secret: open `keystore-password.txt` in Notepad and paste its contents.
+   - Click **Add secret**.
+6. Tell Claude it's done. The next build will be signed and published as a release.
+
+## Part 2: Installing on each phone
+
+Do this on both phones. The repository is private, so sign in to GitHub on the phone's browser.
+
+1. On the phone, open https://github.com/StoicStrides/GymTracker/releases
+2. Tap the newest release (for example **Exercitium 0.1.0**), then tap the `.apk` file under
+   **Assets** to download it.
+3. Open the download from the notification, or from **My Files** (Samsung) or
+   **Files** (Oppo) → Downloads.
+4. Android asks whether to allow installs from that app (your browser or file manager).
+   Tap **Settings**, switch on **Allow from this source**, then go back.
+5. Tap **Install**.
+   - If **Google Play Protect** says it doesn't recognise the app, tap **More details**, then
+     **Install anyway**. That warning appears because the app isn't from the Play Store.
+   - On the **Oppo**, ColorOS may add its own security screens (a scan, or a request to
+     confirm). Choose the option to continue installing.
+6. Open **Exercitium** from the app drawer.
+
+Alternatively, download the `.apk` on the PC and send it to the phone with Quick Share or a USB
+cable, then carry on from step 3.
+
+### Updating later
+
+Install the newer `.apk` the same way. Android shows **Update** instead of **Install**, and your
+data stays. Make a backup first anyway, out of habit, until we're confident.
+
+### About Google's developer verification
+
+Google is phasing in developer verification. A few countries started in September 2026 and the
+global rollout begins in 2027. Before it reaches the UK, we'll register the app with a
+free limited distribution account (up to 20 devices, no ID needed) so installs keep working.
+Nothing to do yet.
+
+## Part 3: Stage 1 checklist
+
+Turn on **aeroplane mode** first. Everything should work without it.
+
+**Appearance**
+- [ ] Settings → Theme: switch between Dark academia and Candy pink.
+- [ ] Settings → Mode: Phone, Light and Dark. "Phone" follows the phone's own dark mode setting.
+
+**Units**
+- [ ] Body tab → tap the weight → type 11 st 2.5 lb. It shows 11 st 2.5 lb.
+- [ ] Settings → Body weight → kg. The Body tab shows 71 kg. Switch back: 11 st 2.5 lb again.
+      The "Stored as" line never changes.
+- [ ] Today tab → Feel check: switch gym weights between kg and lb in Settings; the weight converts.
+
+**Feel**
+- [ ] Feel check: tap + and −, then hold one down (it repeats and speeds up).
+- [ ] Tap the weight or reps number to type it on the number pad.
+- [ ] Tap **Tick set**: a row springs in with a firm buzz.
+- [ ] Switch tabs: screens glide; the tab highlight slides.
+- [ ] Turn on the phone's **Remove animations** setting (in Accessibility). Motion becomes
+      simple fades. Turn it off again afterwards.
+
+**Backup**
+- [ ] Settings → **Back up now** → save to Downloads.
+- [ ] Change the theme and units, then **Restore** → pick the file → **Restore**.
+      The old settings come back.
+- [ ] Fresh install: uninstall Exercitium, reinstall it, then restore the same file.
+      Everything comes back.
+- [ ] Settings → Reminder → Weekly. If no backup has been made, the Today tab shows a backup note.
+
+### Feedback to send back
+
+Note anything that feels off on either phone, for example:
+
+- buttons that are too small, too big or out of thumb reach;
+- press-in depth, spring bounce and animation speed (too slow, too fast, too much, too little);
+- haptic strength on the Samsung versus the Oppo;
+- text size and readability in each theme and mode;
+- any stutter when switching tabs or scrolling.
