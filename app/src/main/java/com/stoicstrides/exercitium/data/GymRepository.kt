@@ -1,0 +1,227 @@
+package com.stoicstrides.exercitium.data
+
+import androidx.room.withTransaction
+import com.stoicstrides.exercitium.data.db.Exercise
+import com.stoicstrides.exercitium.data.db.ExerciseStatus
+import com.stoicstrides.exercitium.data.db.GymDatabase
+import com.stoicstrides.exercitium.data.db.Routine
+import com.stoicstrides.exercitium.data.db.RoutineExercise
+import com.stoicstrides.exercitium.data.db.Workout
+import com.stoicstrides.exercitium.data.db.WorkoutExercise
+import com.stoicstrides.exercitium.data.db.WorkoutSet
+import com.stoicstrides.exercitium.domain.WorkoutLogic
+import java.time.LocalDate
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * All writes that touch more than one row run in a transaction, so a crash or a killed app
+ * never leaves half a change behind.
+ */
+class GymRepository(
+    private val db: GymDatabase,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val today: () -> LocalDate = LocalDate::now,
+) {
+    val dao = db.dao()
+
+    /** Serialises read-modify-write edits so fast stepper repeats never lose a press. */
+    private val editLock = Mutex()
+
+    // ---- Exercises ----
+
+    suspend fun createExercise(exercise: Exercise): Long =
+        dao.insertExercise(exercise.copy(id = 0, name = exercise.name.trim(), createdAt = clock()))
+
+    suspend fun updateExercise(exercise: Exercise) {
+        dao.updateExercise(exercise.copy(name = exercise.name.trim()))
+    }
+
+    suspend fun isExerciseUsed(exerciseId: Long): Boolean = dao.workoutUsage(exerciseId) > 0
+
+    /** Exercises with history are archived (hidden), so past workouts keep their names. */
+    suspend fun removeExercise(exerciseId: Long) = db.withTransaction {
+        val e = dao.exercise(exerciseId) ?: return@withTransaction
+        if (dao.workoutUsage(exerciseId) > 0) dao.updateExercise(e.copy(archived = true)) else dao.deleteExercise(e)
+    }
+
+    // ---- Routines ----
+
+    suspend fun createRoutine(name: String): Long =
+        dao.insertRoutine(Routine(name = name, position = dao.nextRoutinePosition(), createdAt = clock()))
+
+    suspend fun renameRoutine(id: Long, name: String) {
+        val r = dao.routine(id) ?: return
+        dao.updateRoutine(r.copy(name = name))
+    }
+
+    /** Hidden rather than deleted. Past workouts keep their own snapshot either way. */
+    suspend fun archiveRoutine(id: Long) {
+        val r = dao.routine(id) ?: return
+        dao.updateRoutine(r.copy(archived = true))
+    }
+
+    suspend fun addToRoutine(routineId: Long, exerciseId: Long) {
+        dao.insertRoutineExercise(
+            RoutineExercise(routineId = routineId, exerciseId = exerciseId, position = dao.nextRoutineItemPosition(routineId)),
+        )
+    }
+
+    suspend fun setTargetSets(entry: RoutineExercise, sets: Int) {
+        dao.updateRoutineExercise(entry.copy(targetSets = sets.coerceIn(1, 20)))
+    }
+
+    suspend fun removeFromRoutine(entry: RoutineExercise) = db.withTransaction {
+        dao.deleteRoutineExercise(entry)
+        renumberRoutine(entry.routineId)
+    }
+
+    /** Moves an entry up (-1) or down (+1). */
+    suspend fun moveInRoutine(routineId: Long, entryId: Long, direction: Int) = db.withTransaction {
+        val items = dao.routineItems(routineId).map { it.entry }.toMutableList()
+        val i = items.indexOfFirst { it.id == entryId }
+        val j = i + direction
+        if (i < 0 || j !in items.indices) return@withTransaction
+        val moved = items.removeAt(i)
+        items.add(j, moved)
+        dao.updateRoutineExercises(items.mapIndexed { idx, e -> e.copy(position = idx) })
+    }
+
+    private suspend fun renumberRoutine(routineId: Long) {
+        val items = dao.routineItems(routineId).map { it.entry }
+        dao.updateRoutineExercises(items.mapIndexed { idx, e -> e.copy(position = idx) })
+    }
+
+    // ---- Workouts ----
+
+    /** Starts a workout from a routine (or empty when [routineId] is null). Returns the active one if any. */
+    suspend fun startWorkout(routineId: Long?, defaultWeightKg: Double): Long = db.withTransaction {
+        dao.activeWorkout()?.let { return@withTransaction it.id }
+        val routine = routineId?.let { dao.routine(it) }
+        val workoutId = dao.insertWorkout(
+            Workout(
+                routineId = routine?.id,
+                routineName = routine?.name,
+                epochDay = today().toEpochDay(),
+                startedAt = clock(),
+            ),
+        )
+        if (routine != null) {
+            dao.routineItems(routine.id).forEachIndexed { idx, item ->
+                val weId = dao.insertWorkoutExercise(
+                    WorkoutExercise(workoutId = workoutId, exerciseId = item.entry.exerciseId, position = idx),
+                )
+                prefillSets(weId, item.entry.exerciseId, item.entry.targetSets, workoutId, defaultWeightKg)
+            }
+        }
+        workoutId
+    }
+
+    private suspend fun prefillSets(weId: Long, exerciseId: Long, count: Int, workoutId: Long, defaultWeightKg: Double) {
+        val exercise = dao.exercise(exerciseId) ?: return
+        val last = dao.lastCompletedSets(exerciseId, workoutId)
+        val sets = WorkoutLogic.prefill(exercise.type, last, count, defaultWeightKg)
+            .map { it.copy(workoutExerciseId = weId) }
+        dao.insertSets(sets)
+    }
+
+    suspend fun lastTime(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSet> =
+        dao.lastCompletedSets(exerciseId, excludeWorkoutId)
+
+    suspend fun addExerciseToWorkout(workoutId: Long, exerciseId: Long, defaultWeightKg: Double): Long = db.withTransaction {
+        val weId = dao.insertWorkoutExercise(
+            WorkoutExercise(workoutId = workoutId, exerciseId = exerciseId, position = dao.nextWorkoutExercisePosition(workoutId)),
+        )
+        prefillSets(weId, exerciseId, 0, workoutId, defaultWeightKg)
+        val workout = dao.workout(workoutId)
+        // In a finished workout, added sets count as done straight away.
+        if (workout?.endedAt != null) {
+            dao.setsFor(weId).forEach { dao.updateSet(it.copy(completedAt = workout.endedAt)) }
+        }
+        weId
+    }
+
+    /** Swaps this workout's exercise only. The saved routine is untouched. Not allowed once a set is ticked. */
+    suspend fun swapExercise(workoutExerciseId: Long, newExerciseId: Long, defaultWeightKg: Double): Boolean = db.withTransaction {
+        val we = dao.workoutExercise(workoutExerciseId) ?: return@withTransaction false
+        if (dao.setsFor(we.id).any { it.isDone }) return@withTransaction false
+        val count = dao.setsFor(we.id).size
+        dao.deleteSetsFor(we.id)
+        dao.updateWorkoutExercise(
+            we.copy(exerciseId = newExerciseId, swappedFromExerciseId = we.swappedFromExerciseId ?: we.exerciseId, status = ExerciseStatus.ACTIVE),
+        )
+        prefillSets(we.id, newExerciseId, count, we.workoutId, defaultWeightKg)
+        true
+    }
+
+    suspend fun setSkipped(workoutExerciseId: Long, skipped: Boolean) {
+        val we = dao.workoutExercise(workoutExerciseId) ?: return
+        dao.updateWorkoutExercise(we.copy(status = if (skipped) ExerciseStatus.SKIPPED else ExerciseStatus.ACTIVE))
+    }
+
+    /** Removes an exercise from this workout. Not allowed once a set is ticked. */
+    suspend fun removeFromWorkout(workoutExerciseId: Long): Boolean = db.withTransaction {
+        val we = dao.workoutExercise(workoutExerciseId) ?: return@withTransaction false
+        if (dao.setsFor(we.id).any { it.isDone }) return@withTransaction false
+        dao.deleteWorkoutExercise(we)
+        true
+    }
+
+    /** Adds a set copying the exercise's last set. Returns its id. */
+    suspend fun addSet(workoutExerciseId: Long, defaultWeightKg: Double): Long = db.withTransaction {
+        val we = dao.workoutExercise(workoutExerciseId) ?: return@withTransaction -1L
+        val exercise = dao.exercise(we.exerciseId) ?: return@withTransaction -1L
+        val workout = dao.workout(we.workoutId)
+        val previous = dao.setsFor(we.id).lastOrNull()
+        val values = if (previous != null) WorkoutLogic.valuesFrom(previous, exercise.type, defaultWeightKg)
+        else WorkoutLogic.defaultSet(exercise.type, defaultWeightKg)
+        dao.insertSet(
+            values.copy(
+                workoutExerciseId = we.id,
+                position = dao.nextSetPosition(we.id),
+                completedAt = workout?.endedAt,
+            ),
+        )
+    }
+
+    suspend fun setDone(setId: Long, done: Boolean) = editLock.withLock {
+        val s = dao.set(setId) ?: return@withLock
+        dao.updateSet(s.copy(completedAt = if (done) (s.completedAt ?: clock()) else null))
+    }
+
+    /** Read-modify-write under a lock, so rapid repeats always build on the latest value. */
+    suspend fun editSet(setId: Long, change: (WorkoutSet) -> WorkoutSet) = editLock.withLock {
+        val s = dao.set(setId) ?: return@withLock
+        dao.updateSet(change(s).copy(id = s.id, workoutExerciseId = s.workoutExerciseId, position = s.position))
+    }
+
+    suspend fun deleteSet(setId: Long): WorkoutSet? = editLock.withLock {
+        val s = dao.set(setId) ?: return@withLock null
+        dao.deleteSet(s)
+        s
+    }
+
+    /** Puts a deleted set back exactly as it was (undo). */
+    suspend fun restoreSet(set: WorkoutSet) {
+        if (dao.workoutExercise(set.workoutExerciseId) != null && dao.set(set.id) == null) dao.insertSet(set)
+    }
+
+    /**
+     * Finishes the workout as performed: unticked sets are dropped and exercises with nothing
+     * ticked are marked skipped.
+     */
+    suspend fun finishWorkout(workoutId: Long) = db.withTransaction {
+        val w = dao.workout(workoutId) ?: return@withTransaction
+        dao.deleteUnfinishedSets(workoutId)
+        dao.workoutExercises(workoutId).forEach { we ->
+            if (dao.setsFor(we.id).isEmpty() && we.status != ExerciseStatus.SKIPPED) {
+                dao.updateWorkoutExercise(we.copy(status = ExerciseStatus.SKIPPED))
+            }
+        }
+        dao.updateWorkout(w.copy(endedAt = clock()))
+    }
+
+    suspend fun deleteWorkout(workoutId: Long) {
+        dao.workout(workoutId)?.let { dao.deleteWorkout(it) }
+    }
+}

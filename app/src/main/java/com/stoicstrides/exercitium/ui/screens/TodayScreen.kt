@@ -1,70 +1,109 @@
 package com.stoicstrides.exercitium.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.data.settings.backupDue
-import com.stoicstrides.exercitium.domain.units.GymWeightUnit
-import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.ui.GymViewModel
 import com.stoicstrides.exercitium.ui.components.ButtonKind
 import com.stoicstrides.exercitium.ui.components.ExButton
 import com.stoicstrides.exercitium.ui.components.ExCard
 import com.stoicstrides.exercitium.ui.components.MutedText
-import com.stoicstrides.exercitium.ui.components.NumberEntryDialog
-import com.stoicstrides.exercitium.ui.components.NumberStepper
 import com.stoicstrides.exercitium.ui.components.ScreenHeader
 import com.stoicstrides.exercitium.ui.theme.Ex
-import com.stoicstrides.exercitium.ui.theme.Haptics
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun TodayScreen(settings: AppSettings, onBackup: () -> Unit) {
+fun TodayScreen(
+    settings: AppSettings,
+    gymVm: GymViewModel,
+    onBackup: () -> Unit,
+    onOpenWorkout: (Long) -> Unit,
+) {
     val today = remember { LocalDate.now() }
+    val active by gymVm.activeWorkout.collectAsStateWithLifecycle()
+    val routines by gymVm.routines.collectAsStateWithLifecycle()
+    val recent by gymVm.recentWorkouts.collectAsStateWithLifecycle()
+    val c = Ex.colors
+
     ScreenColumn {
         ScreenHeader("Today", today.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)))
         BackupReminder(settings = settings, onBackup = onBackup)
-        ExCard(title = "Workouts") {
-            MutedText(
-                "Starting a workout from a routine arrives in stage 2. " +
-                    "Until then, try the controls below and say how they feel on each phone.",
-            )
+
+        val current = active
+        if (current != null) {
+            ExCard(title = "Workout in progress") {
+                val started = Instant.ofEpochMilli(current.startedAt).atZone(ZoneId.systemDefault())
+                MutedText("${current.routineName ?: "Workout"} · started ${started.format(DateTimeFormatter.ofPattern("HH:mm", Locale.UK))}")
+                ExButton(
+                    "Resume",
+                    onClick = { onOpenWorkout(current.id) },
+                    icon = Icons.Filled.PlayArrow,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            ExCard(title = "Start a workout") {
+                if (routines.isEmpty()) {
+                    MutedText("Make a routine in the Routines tab, or start an empty workout and add exercises as you go.")
+                }
+                routines.forEach { r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.routine.name, style = Ex.type.body, color = c.text)
+                            MutedText("${r.exerciseCount} ${if (r.exerciseCount == 1) "exercise" else "exercises"}")
+                        }
+                        ExButton(
+                            "Start",
+                            enabled = r.exerciseCount > 0,
+                            onClick = { gymVm.startWorkout(r.routine.id, settings.gymWeightUnit, onOpenWorkout) },
+                        )
+                    }
+                }
+                ExButton(
+                    "Empty workout",
+                    onClick = { gymVm.startWorkout(null, settings.gymWeightUnit, onOpenWorkout) },
+                    kind = ButtonKind.Secondary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-        FeelCheckCard(unit = settings.gymWeightUnit)
+
+        ExCard(title = "Recent workouts") {
+            if (recent.isEmpty()) MutedText("Finished workouts appear here. Tap one to see or edit it.")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                recent.forEach { s ->
+                    val date = LocalDate.ofEpochDay(s.workout.epochDay)
+                    ListRow(
+                        title = s.workout.routineName ?: "Workout",
+                        subtitle = date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)) +
+                            " · ${s.setCount} ${if (s.setCount == 1) "set" else "sets"}",
+                        onClick = { onOpenWorkout(s.workout.id) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -80,126 +119,5 @@ private fun BackupReminder(settings: AppSettings, onBackup: () -> Unit) {
             MutedText(describeLastBackup(settings.lastBackupAtMillis))
             ExButton("Back up now", onClick = onBackup, modifier = Modifier.fillMaxWidth())
         }
-    }
-}
-
-private data class DemoSet(val id: Int, val number: Int, val kg: Double, val reps: Int)
-
-private enum class Editing { WEIGHT, REPS }
-
-/** A sandbox for tuning steppers, number entry, press feel, haptics and the set-row spring. */
-@Composable
-private fun FeelCheckCard(unit: GymWeightUnit) {
-    val view = LocalView.current
-    var kg by rememberSaveable { mutableDoubleStateOf(20.0) }
-    var reps by rememberSaveable { mutableIntStateOf(8) }
-    var editing by remember { mutableStateOf<Editing?>(null) }
-    val sets = remember { mutableStateListOf<DemoSet>() }
-    var nextId by remember { mutableIntStateOf(0) }
-    var setCount by remember { mutableIntStateOf(0) }
-
-    ExCard(title = "Feel check") {
-        MutedText("A preview of the set controls. Hold + or − to repeat. Tap a number to type it.")
-        NumberStepper(
-            value = Units.gymValue(kg, unit),
-            text = Units.formatGymNumber(kg, unit),
-            unit = Units.gymSymbol(unit),
-            label = "Weight",
-            onStep = { d -> kg = Units.stepGymWeight(kg, unit, Units.defaultGymStep(unit), d) },
-            onTapValue = { editing = Editing.WEIGHT },
-        )
-        NumberStepper(
-            value = reps.toDouble(),
-            text = reps.toString(),
-            unit = "reps",
-            label = "Reps",
-            onStep = { d -> reps = (reps + d).coerceIn(0, 999) },
-            onTapValue = { editing = Editing.REPS },
-        )
-        ExButton(
-            text = "Tick set",
-            icon = Icons.Filled.Check,
-            haptic = Haptics::confirm,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                setCount += 1
-                sets.add(0, DemoSet(nextId++, setCount, kg, reps))
-                if (sets.size > 4) sets.removeAt(sets.lastIndex)
-            },
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            sets.forEach { s ->
-                key(s.id) { DemoSetRow(s, unit) }
-            }
-        }
-        if (sets.isNotEmpty()) {
-            ExButton(
-                text = "Clear",
-                kind = ButtonKind.Quiet,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    sets.clear()
-                    setCount = 0
-                },
-            )
-        }
-    }
-
-    when (editing) {
-        Editing.WEIGHT -> NumberEntryDialog(
-            title = "Weight",
-            initial = Units.formatGymNumber(kg, unit),
-            suffix = Units.gymSymbol(unit),
-            onDismiss = { editing = null },
-            onConfirm = { v ->
-                kg = Units.gymValueToKg(v, unit)
-                editing = null
-            },
-        )
-        Editing.REPS -> NumberEntryDialog(
-            title = "Reps",
-            initial = reps.toString(),
-            suffix = "reps",
-            wholeNumbersOnly = true,
-            onDismiss = { editing = null },
-            onConfirm = { v ->
-                reps = v.toInt().coerceIn(0, 999)
-                editing = null
-            },
-        )
-        null -> Unit
-    }
-}
-
-@Composable
-private fun DemoSetRow(set: DemoSet, unit: GymWeightUnit) {
-    val c = Ex.colors
-    val reduced = Ex.reducedMotion
-    val appear = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        appear.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f))
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val v = appear.value
-                scaleX = 0.85f + 0.15f * v
-                scaleY = 0.85f + 0.15f * v
-                alpha = v.coerceIn(0f, 1f)
-                translationY = (1f - v) * -18.dp.toPx()
-            }
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.accentSoft)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Set ${set.number}", style = Ex.type.label, color = c.textMuted)
-        Spacer(Modifier.weight(1f))
-        Text(
-            "${Units.formatGymWeight(set.kg, unit)} × ${set.reps}",
-            style = Ex.type.body,
-            color = c.text,
-        )
     }
 }

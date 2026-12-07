@@ -1,7 +1,9 @@
 package com.stoicstrides.exercitium
 
 import android.app.Application
+import com.stoicstrides.exercitium.data.GymRepository
 import com.stoicstrides.exercitium.data.backup.BackupManager
+import com.stoicstrides.exercitium.data.db.GymDatabase
 import com.stoicstrides.exercitium.data.settings.SettingsRepository
 
 class ExercitiumApp : Application() {
@@ -16,5 +18,7 @@ class ExercitiumApp : Application() {
 
 class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
-    val backup = BackupManager(app, settings)
+    val db = GymDatabase.create(app)
+    val gym = GymRepository(db)
+    val backup = BackupManager(app, settings, db)
 }

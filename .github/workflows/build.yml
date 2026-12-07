@@ -56,6 +56,18 @@ jobs:
           testReleaseUnitTest assembleRelease
           -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
 
+      # New Room schema files are committed back so future migrations can be tested against them.
+      - name: Commit new database schemas
+        if: github.event_name == 'push'
+        run: |
+          if [ -n "$(git status --porcelain app/schemas)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/schemas
+            git commit -m "Add database schema [skip ci]"
+            git push
+          fi
+
       - name: Check the APK asks for no internet access
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)

@@ -68,6 +68,23 @@ import com.stoicstrides.exercitium.ui.screens.BodyScreen
 import com.stoicstrides.exercitium.ui.screens.RoutinesScreen
 import com.stoicstrides.exercitium.ui.screens.SettingsScreen
 import com.stoicstrides.exercitium.ui.screens.TodayScreen
+import com.stoicstrides.exercitium.ui.screens.RoutineEditorScreen
+import com.stoicstrides.exercitium.ui.screens.WorkoutScreen
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import com.stoicstrides.exercitium.ui.screens.formatBackupDate
 import com.stoicstrides.exercitium.ui.theme.Ex
 import com.stoicstrides.exercitium.ui.theme.Haptics
@@ -80,15 +97,51 @@ enum class Tab(val label: String, val icon: ImageVector) {
     SETTINGS("Settings", Icons.Filled.Settings),
 }
 
+/** Full-screen pages that sit above the tabs. */
+@Serializable
+sealed interface Route {
+    @Serializable data object Tabs : Route
+    @Serializable data class WorkoutPage(val id: Long) : Route
+    @Serializable data class RoutinePage(val id: Long) : Route
+}
+
+private val routeListSerializer = ListSerializer(Route.serializer())
+
+/** Snackbars with an optional action, such as Undo. */
+class Snacks(private val scope: CoroutineScope, val host: SnackbarHostState) {
+    fun show(text: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            val result = host.showSnackbar(
+                message = text,
+                actionLabel = actionLabel,
+                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) onAction?.invoke()
+        }
+    }
+}
+
+val LocalSnacks = staticCompositionLocalOf<Snacks> { error("Snacks not provided") }
+
 @Composable
 fun AppRoot(vm: MainViewModel, settings: AppSettings) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
+    val gymVm: GymViewModel = viewModel(factory = GymViewModel.Factory)
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+    val stack = rememberSaveable(
+        saver = Saver<SnapshotStateList<Route>, String>(
+            save = { Json.encodeToString(routeListSerializer, it.toList()) },
+            restore = { mutableStateListOf<Route>().apply { addAll(Json.decodeFromString(routeListSerializer, it)) } },
+        ),
+    ) { mutableStateListOf<Route>(Route.Tabs) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val snacks = remember(scope) { Snacks(scope, snackbar) }
 
     LaunchedEffect(vm) {
-        vm.messages.collect { snackbar.showSnackbar(it) }
+        vm.messages.collect { snacks.show(it) }
     }
 
     // Backups go through the system file picker, so no storage permission is needed.
@@ -101,55 +154,93 @@ fun AppRoot(vm: MainViewModel, settings: AppSettings) {
     val onBackup = { createBackup.launch(vm.suggestedBackupName()) }
     val onRestore = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 
-    BackHandler(enabled = tab != Tab.TODAY) { tab = Tab.TODAY }
+    fun push(route: Route) {
+        if (stack.lastOrNull() != route) stack.add(route)
+    }
+    fun pop() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+    val openWorkout: (Long) -> Unit = { id ->
+        // Opening a workout from a routine page replaces the routine page.
+        if (stack.lastOrNull() is Route.RoutinePage) stack.removeAt(stack.lastIndex)
+        push(Route.WorkoutPage(id))
+    }
+    val openRoutine: (Long) -> Unit = { id -> push(Route.RoutinePage(id)) }
 
-    Box(Modifier.fillMaxSize().background(c.background)) {
-        Column(Modifier.fillMaxSize()) {
+    BackHandler(enabled = stack.size > 1) { pop() }
+    BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
+
+    CompositionLocalProvider(LocalSnacks provides snacks) {
+        Box(Modifier.fillMaxSize().background(c.background)) {
             val holder = rememberSaveableStateHolder()
             AnimatedContent(
-                targetState = tab,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                targetState = stack.size to stack.last(),
+                modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     if (reduced) {
                         fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
                     } else {
-                        val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                        (slideInHorizontally(Motion.glide()) { w -> dir * w / 5 } + fadeIn(tween(Motion.MEDIUM))) togetherWith
-                            (slideOutHorizontally(Motion.glide()) { w -> -dir * w / 5 } + fadeOut(tween(Motion.QUICK)))
+                        val forward = targetState.first >= initialState.first
+                        val dir = if (forward) 1 else -1
+                        (slideInHorizontally(Motion.glide()) { w -> dir * w / 3 } + fadeIn(tween(Motion.MEDIUM))) togetherWith
+                            (slideOutHorizontally(Motion.glide()) { w -> -dir * w / 6 } + fadeOut(tween(Motion.QUICK)))
                     }
                 },
-                label = "tabs",
-            ) { current ->
-                holder.SaveableStateProvider(current.name) {
-                    when (current) {
-                        Tab.TODAY -> TodayScreen(settings = settings, onBackup = onBackup)
-                        Tab.ROUTINES -> RoutinesScreen()
-                        Tab.BODY -> BodyScreen(settings = settings)
-                        Tab.SETTINGS -> SettingsScreen(
+                label = "pages",
+            ) { (_, route) ->
+                holder.SaveableStateProvider(route.toString()) {
+                    when (route) {
+                        Route.Tabs -> TabsPage(
+                            tab = tab,
+                            onTab = { tab = it },
                             settings = settings,
-                            onChange = vm::updateSettings,
+                            vm = vm,
+                            gymVm = gymVm,
                             onBackup = onBackup,
                             onRestore = onRestore,
+                            onOpenWorkout = openWorkout,
+                            onOpenRoutine = openRoutine,
+                        )
+                        is Route.WorkoutPage -> WorkoutScreen(
+                            workoutId = route.id,
+                            settings = settings,
+                            gymVm = gymVm,
+                            onClose = ::pop,
+                        )
+                        is Route.RoutinePage -> RoutineEditorScreen(
+                            routineId = route.id,
+                            settings = settings,
+                            gymVm = gymVm,
+                            onClose = ::pop,
+                            onOpenWorkout = openWorkout,
                         )
                     }
                 }
             }
-            BottomTabs(current = tab, onSelect = { tab = it })
-        }
 
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 88.dp, start = 12.dp, end = 12.dp),
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = Ex.shapes.card,
-                containerColor = c.text,
-                contentColor = c.background,
-            )
+            // On the tabs, snackbars sit above the tab bar. On full pages they sit at the top,
+            // so they never cover the Tick button.
+            val onTabs = stack.last() == Route.Tabs
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(if (onTabs) Alignment.BottomCenter else Alignment.TopCenter)
+                    .then(if (onTabs) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
+                    .padding(
+                        top = if (onTabs) 0.dp else 56.dp,
+                        bottom = if (onTabs) 88.dp else 0.dp,
+                        start = 12.dp,
+                        end = 12.dp,
+                    ),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = Ex.shapes.card,
+                    containerColor = c.text,
+                    contentColor = c.background,
+                    actionColor = c.accentSoft,
+                )
+            }
         }
     }
 
@@ -177,6 +268,53 @@ fun AppRoot(vm: MainViewModel, settings: AppSettings) {
                 TextButton(onClick = vm::cancelRestore) { Text("Cancel", style = Ex.type.label) }
             },
         )
+    }
+}
+
+@Composable
+private fun TabsPage(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    settings: AppSettings,
+    vm: MainViewModel,
+    gymVm: GymViewModel,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+    onOpenWorkout: (Long) -> Unit,
+    onOpenRoutine: (Long) -> Unit,
+) {
+    val reduced = Ex.reducedMotion
+    Column(Modifier.fillMaxSize().background(Ex.colors.background)) {
+        val holder = rememberSaveableStateHolder()
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (reduced) {
+                    fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
+                } else {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally(Motion.glide()) { w -> dir * w / 5 } + fadeIn(tween(Motion.MEDIUM))) togetherWith
+                        (slideOutHorizontally(Motion.glide()) { w -> -dir * w / 5 } + fadeOut(tween(Motion.QUICK)))
+                }
+            },
+            label = "tabs",
+        ) { current ->
+            holder.SaveableStateProvider(current.name) {
+                when (current) {
+                    Tab.TODAY -> TodayScreen(settings = settings, gymVm = gymVm, onBackup = onBackup, onOpenWorkout = onOpenWorkout)
+                    Tab.ROUTINES -> RoutinesScreen(gymVm = gymVm, onOpenRoutine = onOpenRoutine)
+                    Tab.BODY -> BodyScreen(settings = settings)
+                    Tab.SETTINGS -> SettingsScreen(
+                        settings = settings,
+                        onChange = vm::updateSettings,
+                        onBackup = onBackup,
+                        onRestore = onRestore,
+                    )
+                }
+            }
+        }
+        BottomTabs(current = tab, onSelect = onTab)
     }
 }
 

@@ -104,6 +104,42 @@ object Units {
         DistanceUnit.MILES -> "${formatNumber(metres / METRES_PER_MILE, 2)} mi"
     }
 
+    fun distanceValue(metres: Double, unit: DistanceUnit): Double = when (unit) {
+        DistanceUnit.KILOMETRES -> metres / 1000.0
+        DistanceUnit.MILES -> metres / METRES_PER_MILE
+    }
+
+    fun distanceValueToMetres(value: Double, unit: DistanceUnit): Double = when (unit) {
+        DistanceUnit.KILOMETRES -> value * 1000.0
+        DistanceUnit.MILES -> value * METRES_PER_MILE
+    }
+
+    fun distanceSymbol(unit: DistanceUnit): String = when (unit) {
+        DistanceUnit.KILOMETRES -> "km"
+        DistanceUnit.MILES -> "mi"
+    }
+
+    fun formatDistanceNumber(metres: Double, unit: DistanceUnit): String =
+        formatNumber(distanceValue(metres, unit), 2)
+
+    /** Steps distance by [steps] x [step] in the display unit (0.1 km or 0.1 mi by default). */
+    fun stepDistance(metres: Double, unit: DistanceUnit, steps: Int, step: Double = 0.1): Double {
+        val shown = round(distanceValue(metres, unit), 2)
+        return distanceValueToMetres(max(0.0, shown + step * steps), unit)
+    }
+
+    // ---- Durations ----
+
+    /** "0:45", "12:05", "1:02:03". */
+    fun formatDuration(totalSeconds: Int): String {
+        val s = max(0, totalSeconds)
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        return if (h > 0) String.format(Locale.UK, "%d:%02d:%02d", h, m, sec)
+        else String.format(Locale.UK, "%d:%02d", m, sec)
+    }
+
     // ---- Input parsing ----
 
     /** Accepts "71.5", "71,5", " 71 ". Returns null for anything else or negatives. */

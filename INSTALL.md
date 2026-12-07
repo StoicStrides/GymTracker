@@ -106,3 +106,28 @@ Note anything that feels off on either phone, for example:
 - haptic strength on the Samsung versus the Oppo;
 - text size and readability in each theme and mode;
 - any stutter when switching tabs or scrolling.
+
+## Stage 2 checklist
+
+Update by installing the 0.2.0 APK over the top (your settings stay). Aeroplane mode on.
+
+**Exercises and routines**
+- [ ] Routines tab → New exercise: make one of each type (weight and reps, reps only, time, distance and time). Add a note to one.
+- [ ] New routine: name it, add exercises, change sets per exercise, move them up and down, remove one.
+
+**A workout**
+- [ ] Start the routine (from Today or the routine page). The screen stays on.
+- [ ] Use the bottom panel: steppers, hold to repeat, tap a number to type it, then **Tick set**. It moves on to the next set.
+- [ ] Tap a ticked set's tick to untick it.
+- [ ] Swipe a set away, then tap **Undo**. Long-press a set for the same options.
+- [ ] Exercise menu (⋮): swap one exercise, skip one, add a set, edit the note. Check the routine itself is unchanged.
+- [ ] Leave the workout with Back, then **Resume** it from Today.
+- [ ] Finish: unticked sets are left out.
+
+**History**
+- [ ] Start the same routine again: sets start from last time's numbers, and "Last time" shows them.
+- [ ] Today → Recent workouts: open a finished workout, change a set, add one, delete one.
+- [ ] Switch gym units in Settings: past workouts show converted values; nothing changes when you switch back.
+
+**Backup**
+- [ ] Back up, uninstall, reinstall, restore: routines, exercises and workouts all return.

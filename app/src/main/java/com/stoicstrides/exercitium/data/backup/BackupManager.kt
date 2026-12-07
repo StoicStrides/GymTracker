@@ -3,6 +3,8 @@ package com.stoicstrides.exercitium.data.backup
 import android.content.Context
 import android.net.Uri
 import com.stoicstrides.exercitium.BuildConfig
+import androidx.room.withTransaction
+import com.stoicstrides.exercitium.data.db.GymDatabase
 import com.stoicstrides.exercitium.data.settings.SettingsRepository
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -12,7 +14,10 @@ import kotlinx.coroutines.withContext
 class BackupManager(
     context: Context,
     private val settings: SettingsRepository,
+    private val db: GymDatabase,
 ) {
+    private val dao = db.dao()
+
     private val resolver = context.applicationContext.contentResolver
 
     fun suggestedFileName(now: LocalDateTime = LocalDateTime.now()): String =
@@ -26,7 +31,7 @@ class BackupManager(
                 appVersion = BuildConfig.VERSION_NAME,
                 createdAtMillis = now,
                 settings = settings.current().copy(lastBackupAtMillis = now),
-                data = BackupData(),
+                data = exportData(),
             )
             val text = BackupCodec.encode(backup)
             val out = resolver.openOutputStream(uri, "wt") ?: error("Could not open the file for writing")
@@ -51,6 +56,7 @@ class BackupManager(
     /** Replaces everything on this phone with the backup's contents. */
     suspend fun restore(backup: BackupFile): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            importData(backup.data)
             settings.update { current ->
                 val restoredLast = listOfNotNull(
                     current.lastBackupAtMillis,
@@ -58,8 +64,34 @@ class BackupManager(
                 ).maxOrNull()
                 backup.settings.copy(lastBackupAtMillis = restoredLast)
             }
-            // Later stages restore the database here, inside one transaction.
         }
+    }
+
+    suspend fun exportData(): BackupData = db.withTransaction {
+        BackupData(
+            exercises = dao.allExercises(),
+            routines = dao.allRoutines(),
+            routineExercises = dao.allRoutineExercises(),
+            workouts = dao.allWorkouts(),
+            workoutExercises = dao.allWorkoutExercises(),
+            sets = dao.allSets(),
+        )
+    }
+
+    /** Replaces all data in one transaction. If anything fails, nothing on the phone changes. */
+    suspend fun importData(data: BackupData) = db.withTransaction {
+        dao.clearSets()
+        dao.clearWorkoutExercises()
+        dao.clearWorkouts()
+        dao.clearRoutineExercises()
+        dao.clearRoutines()
+        dao.clearExercises()
+        dao.insertExercises(data.exercises)
+        dao.insertRoutines(data.routines)
+        dao.insertRoutineExercises(data.routineExercises)
+        dao.insertWorkouts(data.workouts)
+        dao.insertWorkoutExercises(data.workoutExercises)
+        dao.insertSets(data.sets)
     }
 
     private companion object {

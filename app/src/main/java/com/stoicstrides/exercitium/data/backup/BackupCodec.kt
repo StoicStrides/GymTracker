@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.data.backup
 
+import com.stoicstrides.exercitium.data.db.Exercise
+import com.stoicstrides.exercitium.data.db.Routine
+import com.stoicstrides.exercitium.data.db.RoutineExercise
+import com.stoicstrides.exercitium.data.db.Workout
+import com.stoicstrides.exercitium.data.db.WorkoutExercise
+import com.stoicstrides.exercitium.data.db.WorkoutSet
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -28,7 +34,14 @@ data class BackupFile(
 )
 
 @Serializable
-class BackupData
+data class BackupData(
+    val exercises: List<Exercise> = emptyList(),
+    val routines: List<Routine> = emptyList(),
+    val routineExercises: List<RoutineExercise> = emptyList(),
+    val workouts: List<Workout> = emptyList(),
+    val workoutExercises: List<WorkoutExercise> = emptyList(),
+    val sets: List<WorkoutSet> = emptyList(),
+)
 
 sealed interface DecodeResult {
     data class Ok(val backup: BackupFile) : DecodeResult
@@ -38,7 +51,11 @@ sealed interface DecodeResult {
 
 object BackupCodec {
     const val APP_ID = "Exercitium"
-    const val CURRENT_FORMAT = 1
+    /**
+     * 1: settings only (stage 1).
+     * 2: adds exercises, routines, workouts and sets (stage 2).
+     */
+    const val CURRENT_FORMAT = 2
 
     private val json = Json {
         ignoreUnknownKeys = true
