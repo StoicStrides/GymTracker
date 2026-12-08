@@ -40,6 +40,12 @@ data class AppSettings(
     val colorOverrides: Map<String, String> = emptyMap(),
     /** Weights the steppers move between, in kg (a Matrix machine stack by default). Empty: plain steps. */
     val weightStepsKg: List<Double> = MATRIX_STACK_KG,
+    /** Seconds of "3, 2, 1" before a set's timer starts. */
+    val countInSeconds: Int = 3,
+    /** Seconds taken off a set when Stop is tapped (putting the weight down, picking up the phone). */
+    val stopOffsetSeconds: Int = 2,
+    /** Start the next set's timer by itself when the rest ends. */
+    val autoNextSet: Boolean = false,
 )
 
 val MATRIX_STACK_KG = listOf(14.0, 18.0, 23.0, 25.0, 27.0, 32.0, 37.0, 39.0, 45.0, 52.0, 59.0)

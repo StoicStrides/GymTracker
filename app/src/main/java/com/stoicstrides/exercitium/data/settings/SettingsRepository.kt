@@ -45,6 +45,9 @@ class SettingsRepository(context: Context) {
         val candyPattern = stringPreferencesKey("candy_pattern")
         val colorOverrides = stringPreferencesKey("color_overrides")
         val weightSteps = stringPreferencesKey("weight_steps")
+        val countIn = intPreferencesKey("count_in")
+        val stopOffset = intPreferencesKey("stop_offset")
+        val autoNextSet = booleanPreferencesKey("auto_next_set")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -81,6 +84,9 @@ class SettingsRepository(context: Context) {
             weightStepsKg = this[Keys.weightSteps]?.let { csv ->
                 csv.split(',').mapNotNull { it.trim().toDoubleOrNull() }.filter { it > 0 }.distinct().sorted()
             } ?: d.weightStepsKg,
+            countInSeconds = this[Keys.countIn] ?: d.countInSeconds,
+            stopOffsetSeconds = this[Keys.stopOffset] ?: d.stopOffsetSeconds,
+            autoNextSet = this[Keys.autoNextSet] ?: d.autoNextSet,
         )
     }
 
@@ -102,6 +108,9 @@ class SettingsRepository(context: Context) {
         this[Keys.candyPattern] = s.candyPattern.name
         this[Keys.colorOverrides] = Json.encodeToString(overridesSerializer, s.colorOverrides)
         this[Keys.weightSteps] = s.weightStepsKg.joinToString(",")
+        this[Keys.countIn] = s.countInSeconds
+        this[Keys.stopOffset] = s.stopOffsetSeconds
+        this[Keys.autoNextSet] = s.autoNextSet
     }
 }
 

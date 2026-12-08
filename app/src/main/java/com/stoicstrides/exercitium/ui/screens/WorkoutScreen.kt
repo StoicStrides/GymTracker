@@ -248,7 +248,7 @@ private fun WorkoutContent(
             }
         }
 
-        TimerBar(timers = vm.timers, onFinishStopwatch = vm::finishStopwatch)
+        TimerBar(timers = vm.timers, onFinishStopwatch = { vm.finishStopwatch(settings) })
 
         EditorPanel(
             ui = ui,
@@ -699,14 +699,14 @@ private fun EditorPanel(
                             when (currentRow.exerciseType) {
                                 ExerciseType.TIME -> ExButton(
                                     "Start ${Units.formatDuration(current.durationSec ?: 0)}",
-                                    onClick = { vm.startSetTimer(current) },
+                                    onClick = { vm.startSetTimer(current, settings) },
                                     kind = ButtonKind.Secondary,
                                     enabled = (current.durationSec ?: 0) > 0,
                                     modifier = Modifier.weight(1f),
                                 )
                                 ExerciseType.DISTANCE_TIME -> ExButton(
                                     "Stopwatch",
-                                    onClick = { vm.timers.startStopwatch(current.id, ui.workout.id) },
+                                    onClick = { vm.timers.startStopwatch(current.id, ui.workout.id, settings.countInSeconds) },
                                     kind = ButtonKind.Secondary,
                                     modifier = Modifier.weight(1f),
                                 )

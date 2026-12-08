@@ -90,6 +90,17 @@ class GymRepositoryTest {
     }
 
     @Test
+    fun tickingCarriesTheWeightToTheNextSets() = runBlocking {
+        val w = repo.startWorkout(routine(exercise("Press")), 14.0)
+        val (first, second, third) = setsOf(w)
+        repo.editSet(first.id) { it.copy(weightKg = 32.0) }
+        repo.setDone(first.id, true)
+        assertEquals(32.0, repo.dao.set(second.id)!!.weightKg!!, 0.0)
+        assertEquals(32.0, repo.dao.set(third.id)!!.weightKg!!, 0.0)
+        assertEquals("first-ever sets start at the given default", 14.0, first.weightKg!!, 0.0)
+    }
+
+    @Test
     fun startingWhileOneIsActiveResumesIt() = runBlocking {
         val r = routine(exercise("Squat"))
         val a = repo.startWorkout(r, 20.0)

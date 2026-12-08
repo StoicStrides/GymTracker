@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -185,6 +186,7 @@ fun FocusWorkout(
                 }
                 when (st) {
                     is FocusStep.PickExercise -> PickExerciseStep(
+                        settings = settings,
                         ui = ui,
                         firstPick = st.firstPick,
                         vm = vm,
@@ -192,10 +194,10 @@ fun FocusWorkout(
                         onAdd = { dialog = WorkoutDialog.AddExercise },
                         onFinish = { dialog = WorkoutDialog.Finish },
                     )
-                    is FocusStep.Ready -> SetStep(st.info, false, ui, vm, settings, lastTime, onMenu) { dialog = it }
-                    is FocusStep.Running -> SetStep(st.info, true, ui, vm, settings, lastTime, onMenu) { dialog = it }
+                    is FocusStep.Ready -> SetStep(st.info, false, ui, vm, settings, lastTime, onMenu, gymVm::updateSettings) { dialog = it }
+                    is FocusStep.Running -> SetStep(st.info, true, ui, vm, settings, lastTime, onMenu, gymVm::updateSettings) { dialog = it }
                     is FocusStep.Ask -> AskStep(st.info, vm, settings, onMenu) { dialog = it }
-                    is FocusStep.Rest -> RestStep(st.next, vm, settings)
+                    is FocusStep.Rest -> SetStep(st.next, false, ui, vm, settings, lastTime, onMenu, gymVm::updateSettings, resting = true) { dialog = it }
                 }
             }
         }
@@ -210,7 +212,7 @@ private fun stepKey(step: FocusStep): String = when (step) {
     is FocusStep.Ready -> "set-${step.info.set.id}"
     is FocusStep.Running -> "set-${step.info.set.id}"
     is FocusStep.Ask -> "ask-${step.info.set.id}"
-    is FocusStep.Rest -> "rest"
+    is FocusStep.Rest -> "set-${step.next.set.id}"
 }
 
 private enum class MenuAction { ChooseAnother, Skip, Swap, Edit }
@@ -219,6 +221,7 @@ private enum class MenuAction { ChooseAnother, Skip, Swap, Edit }
 
 @Composable
 private fun PickExerciseStep(
+    settings: AppSettings,
     ui: WorkoutUi,
     firstPick: Boolean,
     vm: WorkoutViewModel,
@@ -231,7 +234,7 @@ private fun PickExerciseStep(
         .filter { it.entry.status == ExerciseStatus.ACTIVE }
         .all { row -> ui.setsFor(row.entry.id).let { s -> s.isNotEmpty() && s.all { it.isDone } } }
     Column(Modifier.fillMaxSize()) {
-        TimerBar(timers = vm.timers, onFinishStopwatch = vm::finishStopwatch)
+        TimerBar(timers = vm.timers, onFinishStopwatch = { vm.finishStopwatch(settings) })
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
@@ -362,16 +365,22 @@ private fun SetStep(
     settings: AppSettings,
     lastTime: Map<Long, List<WorkoutSet>>,
     onMenu: (SetInfo, MenuAction) -> Unit,
+    onChangeSettings: ((AppSettings) -> AppSettings) -> Unit,
+    resting: Boolean = false,
     onDialog: (WorkoutDialog) -> Unit,
 ) {
     val timerState by vm.timers.state.collectAsStateWithLifecycle()
+    val records by vm.records.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    val c = Ex.colors
     val type = info.row.exerciseType
     val canSwap = ui.setsFor(info.row.entry.id).none { it.isDone }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         StepHeader(info, lastTime[info.row.entry.exerciseId], settings, onMenu, canSwap)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
+        // While resting, this is already the next set, so its weight can be set ready.
         val boxField = when (type) {
             ExerciseType.WEIGHT_REPS -> SetField.WEIGHT
             ExerciseType.TIME -> SetField.DURATION
@@ -385,22 +394,44 @@ private fun SetStep(
             MutedText("Aim: ${info.set.reps ?: 0} reps")
         }
 
-        // The big timer fills the lower half of the screen, in thumb reach.
+        // The big ring fills the lower half: rest, then START, then the set's own timer.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (!running) {
-                val isTime = type == ExerciseType.TIME
-                BigTimer(
-                    time = Units.formatDuration(if (isTime) info.set.durationSec ?: 0 else 0),
-                    label = "START",
-                    fraction = if (isTime) 1f else 0f,
-                    pulse = true,
-                    onTap = { vm.startSet(info) },
+            val rest = timerState.countdown?.takeIf { it.kind == CountdownKind.REST }
+            val sw = timerState.stopwatch?.takeIf { it.setId == info.set.id }
+            val cd = timerState.countdown?.takeIf { it.kind == CountdownKind.SET && it.setId == info.set.id }
+            val now = rememberNow(running = rest?.running == true || sw?.running == true || cd?.running == true)
+            val countIn = TimerMath.countInLeft(sw?.startedAt ?: cd?.startsAt, now)
+            LaunchedEffect(countIn) {
+                if (countIn > 0) Haptics.tick(view) else if (running) Haptics.confirm(view)
+            }
+            when {
+                resting && rest != null -> BigTimer(
+                    time = Units.formatDuration(ceil(TimerMath.remainingMs(rest, now) / 1000.0).toInt()),
+                    label = if (rest.running) "REST" else "PAUSED",
+                    fraction = TimerMath.fractionLeft(rest, now),
+                    pulse = false,
+                    onTap = { vm.startSet(info, settings) },
+                    hint = "Tap to start now",
                 )
-            } else {
-                val sw = timerState.stopwatch?.takeIf { it.setId == info.set.id }
-                val cd = timerState.countdown?.takeIf { it.kind == CountdownKind.SET && it.setId == info.set.id }
-                val now = rememberNow(running = sw?.running == true || cd?.running == true)
-                if (sw != null) {
+                !running -> {
+                    val isTime = type == ExerciseType.TIME
+                    BigTimer(
+                        time = Units.formatDuration(if (isTime) info.set.durationSec ?: 0 else 0),
+                        label = "START",
+                        fraction = if (isTime) 1f else 0f,
+                        pulse = true,
+                        onTap = { vm.startSet(info, settings) },
+                    )
+                }
+                countIn > 0 -> BigTimer(
+                    time = "$countIn",
+                    label = "GET READY",
+                    fraction = if (cd != null) 1f else 0f,
+                    pulse = false,
+                    onTap = { vm.cancelSetTiming(info) },
+                    hint = "Tap to cancel",
+                )
+                sw != null -> {
                     val ms = TimerMath.elapsedMs(sw, now)
                     BigTimer(
                         time = Units.formatDuration((ms / 1000).toInt()),
@@ -409,26 +440,77 @@ private fun SetStep(
                         pulse = false,
                         onTap = { vm.stopSet(info, settings) },
                     )
-                } else if (cd != null) {
-                    BigTimer(
-                        time = Units.formatDuration(ceil(TimerMath.remainingMs(cd, now) / 1000.0).toInt()),
-                        label = "STOP",
-                        fraction = TimerMath.fractionLeft(cd, now),
-                        pulse = false,
-                        onTap = { vm.stopSet(info, settings) },
-                    )
                 }
+                cd != null -> BigTimer(
+                    time = Units.formatDuration(ceil(TimerMath.remainingMs(cd, now) / 1000.0).toInt()),
+                    label = "STOP",
+                    fraction = TimerMath.fractionLeft(cd, now),
+                    pulse = false,
+                    onTap = { vm.stopSet(info, settings) },
+                )
             }
         }
+
+        if (resting) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExButton("\u221215 s", onClick = { vm.timers.addTime(-15) }, kind = ButtonKind.Secondary, modifier = Modifier.weight(1f))
+                ExButton("+15 s", onClick = { vm.timers.addTime(15) }, kind = ButtonKind.Secondary, modifier = Modifier.weight(1f))
+                ExButton("Skip", onClick = { vm.timers.stopCountdown() }, modifier = Modifier.weight(1f))
+            }
+        }
+        if (!running) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Go straight into the next set after rest", style = Ex.type.bodySmall, color = c.text, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(
+                    checked = settings.autoNextSet,
+                    onCheckedChange = { on -> onChangeSettings { it.copy(autoNextSet = on) } },
+                )
+            }
+        }
+        SetNotes(info, ui, records[info.row.entry.exerciseId].orEmpty(), lastTime[info.row.entry.exerciseId].orEmpty(), settings)
         if (running) {
-            ExButton(
-                "Cancel timing",
-                onClick = { vm.cancelSetTiming(info) },
-                kind = ButtonKind.Quiet,
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-            )
-        } else {
-            Spacer(Modifier.navigationBarsPadding().height(8.dp))
+            ExButton("Cancel timing", onClick = { vm.cancelSetTiming(info) }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.navigationBarsPadding().height(4.dp))
+    }
+}
+
+/** Small reminders while doing an exercise: the best set ever and the set just done (or last time's). */
+@Composable
+private fun SetNotes(
+    info: SetInfo,
+    ui: WorkoutUi,
+    records: List<com.stoicstrides.exercitium.domain.PersonalBest>,
+    lastTime: List<WorkoutSet>,
+    settings: AppSettings,
+) {
+    val c = Ex.colors
+    val type = info.row.exerciseType
+    fun text(set: WorkoutSet) = WorkoutLogic.summary(type, set, settings.gymWeightUnit, settings.distanceUnit)
+    val best = (records.firstOrNull { it.kind == com.stoicstrides.exercitium.domain.PbKind.HEAVIEST } ?: records.firstOrNull())?.set
+    val previousHere = ui.setsFor(info.row.entry.id).lastOrNull { it.isDone }
+    val previous = previousHere ?: lastTime.lastOrNull()
+    if (best == null && previous == null) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surface)
+            .border(1.dp, c.outline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        if (best != null) {
+            Column(Modifier.weight(1f)) {
+                MutedText("Best")
+                Text(text(best), style = Ex.type.bodySmall, color = c.text)
+            }
+        }
+        if (previous != null) {
+            Column(Modifier.weight(1f)) {
+                MutedText(if (previousHere != null) "Previous set" else "Last time")
+                Text(text(previous), style = Ex.type.bodySmall, color = c.text)
+            }
         }
     }
 }
@@ -513,38 +595,6 @@ private fun AskStep(
     }
 }
 
-// ---------------------------------------------------------------- Rest
-
-@Composable
-private fun RestStep(next: SetInfo, vm: WorkoutViewModel, settings: AppSettings) {
-    val timerState by vm.timers.state.collectAsStateWithLifecycle()
-    val cd = timerState.countdown?.takeIf { it.kind == CountdownKind.REST } ?: return
-    val now = rememberNow(cd.running)
-    val nextText = WorkoutLogic.summary(next.row.exerciseType, next.set.copy(durationSec = null), settings.gymWeightUnit, settings.distanceUnit)
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-        Text("Rest", style = Ex.type.display.copy(fontSize = 30.sp, lineHeight = 36.sp), color = Ex.colors.text)
-        MutedText("Next: ${next.row.exerciseName} · set ${next.number} of ${next.of} · $nextText")
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            BigTimer(
-                time = Units.formatDuration(ceil(TimerMath.remainingMs(cd, now) / 1000.0).toInt()),
-                label = if (cd.running) "REST" else "PAUSED",
-                fraction = TimerMath.fractionLeft(cd, now),
-                pulse = false,
-                onTap = null,
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ExButton("−15 s", onClick = { vm.timers.addTime(-15) }, kind = ButtonKind.Secondary, modifier = Modifier.weight(1f))
-            ExButton("+15 s", onClick = { vm.timers.addTime(15) }, kind = ButtonKind.Secondary, modifier = Modifier.weight(1f))
-            ExButton("Skip", onClick = { vm.timers.stopCountdown() }, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
 // ---------------------------------------------------------------- The big timer
 
 /** A big ring: tap to start or stop. Breathes gently while waiting to start. */
@@ -555,6 +605,7 @@ private fun BigTimer(
     fraction: Float,
     pulse: Boolean,
     onTap: (() -> Unit)?,
+    hint: String? = null,
 ) {
     val c = Ex.colors
     val view = LocalView.current
@@ -602,6 +653,7 @@ private fun BigTimer(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(time, style = Ex.type.number.copy(fontSize = (d.value * 0.2f).sp, lineHeight = (d.value * 0.22f).sp), color = c.text)
                 Text(label, style = Ex.type.label.copy(fontSize = 20.sp, letterSpacing = 0.2.em), color = c.accent)
+                if (hint != null) Text(hint, style = Ex.type.bodySmall, color = c.textMuted)
             }
         }
     }

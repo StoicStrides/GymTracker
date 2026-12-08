@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
@@ -71,6 +72,7 @@ fun RoutineEditorScreen(
     val vm: RoutineEditorViewModel = viewModel(key = "routine-$routineId", factory = RoutineEditorViewModel.factory(routineId))
     val routine by vm.routine.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
+    val histories by vm.histories.collectAsStateWithLifecycle()
     val exercises by gymVm.exercises.collectAsStateWithLifecycle()
     val active by gymVm.activeWorkout.collectAsStateWithLifecycle()
     val c = Ex.colors
@@ -126,6 +128,9 @@ fun RoutineEditorScreen(
                     onMove = { vm.move(item.entry, it) },
                     onRemove = { vm.remove(item.entry) },
                 )
+            }
+            if (items.isNotEmpty()) {
+                item(key = "progress") { RoutineProgressCard(items, histories, settings) }
             }
             item(key = "add") {
                 ExButton(
@@ -259,6 +264,82 @@ private fun RoutineItemRow(
                 editingSets = false
                 onSets(v.toInt().coerceIn(1, 20))
             },
+        )
+    }
+}
+
+private val LINE_COLOURS = listOf(
+    androidx.compose.ui.graphics.Color(0xFF8E5CFF), androidx.compose.ui.graphics.Color(0xFFE5484D),
+    androidx.compose.ui.graphics.Color(0xFF3D8BFD), androidx.compose.ui.graphics.Color(0xFFF2C230),
+    androidx.compose.ui.graphics.Color(0xFF2EB67D), androidx.compose.ui.graphics.Color(0xFFFF8A3D),
+    androidx.compose.ui.graphics.Color(0xFFE85AAD), androidx.compose.ui.graphics.Color(0xFF2CC5D2),
+)
+
+/**
+ * Every exercise in the routine on one graph. "% progress" puts all types on one scale (change
+ * from each exercise's first session in its main record); "kg" shows heaviest weight for weight exercises.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RoutineProgressCard(
+    items: List<RoutineItem>,
+    histories: Map<Long, List<com.stoicstrides.exercitium.data.db.ExerciseSetRow>>,
+    settings: AppSettings,
+) {
+    val c = Ex.colors
+    var percent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val series = remember(items, histories, percent, settings.gymWeightUnit) {
+        items.mapIndexedNotNull { i, item ->
+            val rows = histories[item.entry.exerciseId].orEmpty()
+            val colour = LINE_COLOURS[i % LINE_COLOURS.size]
+            if (percent) {
+                val metric = com.stoicstrides.exercitium.domain.Stats.primaryMetric(item.exerciseType)
+                com.stoicstrides.exercitium.ui.components.ChartSeries(
+                    label = item.exerciseName,
+                    color = colour,
+                    points = com.stoicstrides.exercitium.domain.Stats.progressPercent(
+                        com.stoicstrides.exercitium.domain.Stats.series(rows, metric), metric,
+                    ),
+                    rightAxis = false,
+                    format = { v -> (if (v >= 0) "+" else "") + com.stoicstrides.exercitium.domain.units.Units.formatNumber(v, 0) + "%" },
+                )
+            } else if (item.exerciseType == com.stoicstrides.exercitium.data.db.ExerciseType.WEIGHT_REPS) {
+                com.stoicstrides.exercitium.ui.components.ChartSeries(
+                    label = item.exerciseName,
+                    color = colour,
+                    points = com.stoicstrides.exercitium.domain.Stats.series(rows, com.stoicstrides.exercitium.domain.Metric.HEAVIEST),
+                    rightAxis = false,
+                    format = { v -> com.stoicstrides.exercitium.domain.units.Units.formatGymWeight(v, settings.gymWeightUnit) },
+                )
+            } else {
+                null
+            }
+        }
+    }
+    com.stoicstrides.exercitium.ui.components.ExCard(title = "Progress") {
+        com.stoicstrides.exercitium.ui.components.SegmentedChoice(
+            options = listOf(true, false),
+            current = percent,
+            label = { if (it) "% progress" else "kg" },
+            onSelect = { percent = it },
+        )
+        com.stoicstrides.exercitium.ui.components.MultiLineChart(series = series, rightPad = 14.dp)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            series.filter { it.points.isNotEmpty() }.forEach { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(s.color),
+                    )
+                    Text(" ${s.label}", style = Ex.type.bodySmall, color = c.text)
+                }
+            }
+        }
+        MutedText(
+            if (percent) "Change in each exercise's main record since its first session: heaviest weight, most reps, longest time or pace."
+            else "Heaviest weight each session, for weight exercises.",
         )
     }
 }

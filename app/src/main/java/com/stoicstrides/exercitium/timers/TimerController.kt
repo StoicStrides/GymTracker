@@ -48,17 +48,39 @@ class TimerController(
 
     // ---- Countdowns ----
 
-    fun startCountdown(kind: CountdownKind, label: String, seconds: Int, setId: Long? = null, workoutId: Long? = null) {
+    fun startCountdown(
+        kind: CountdownKind,
+        label: String,
+        seconds: Int,
+        setId: Long? = null,
+        workoutId: Long? = null,
+        countInSeconds: Int = 0,
+    ) {
         if (seconds <= 0) return
         val now = clock()
-        val c = Countdown(kind, label, seconds * 1000L, endAt = now + seconds * 1000L, setId = setId, workoutId = workoutId)
+        val lead = countInSeconds.coerceAtLeast(0) * 1000L
+        val c = Countdown(
+            kind, label, seconds * 1000L,
+            endAt = now + lead + seconds * 1000L,
+            setId = setId,
+            workoutId = workoutId,
+            startsAt = if (lead > 0) now + lead else null,
+        )
         notifications.cancelDone()
         save(_state.value.copy(countdown = c))
         schedule(c.endAt!!, workoutId)
         notifications.showCountdown(c, now)
     }
 
-    fun startRest(seconds: Int, workoutId: Long?) = startCountdown(CountdownKind.REST, "Rest", seconds, workoutId = workoutId)
+    /** Starts the rest. [nextSetId] is the set that follows, for going straight into it afterwards. */
+    fun startRest(seconds: Int, workoutId: Long?, nextSetId: Long? = null) =
+        startCountdown(CountdownKind.REST, "Rest", seconds, setId = nextSetId, workoutId = workoutId)
+
+    /** The person picked a different exercise during the rest: that is what follows now. */
+    fun setRestNext(setId: Long?) {
+        val c = _state.value.countdown ?: return
+        if (c.kind == CountdownKind.REST) save(_state.value.copy(countdown = c.copy(setId = setId)))
+    }
 
     fun addTime(seconds: Int) = updateCountdown { c, now -> TimerMath.addTime(c, seconds * 1000L, now) }
 
@@ -101,21 +123,34 @@ class TimerController(
         val workoutId = c.workoutId
         if (c.kind == CountdownKind.SET && setId != null) {
             gym.setDone(setId, true)
-            if (s.autoRest && workoutId != null && hasSetsLeft(workoutId)) startRest(s.restSeconds, workoutId)
+            val next = workoutId?.let { nextSet(it, setId) }
+            if (s.autoRest && next != null) startRest(s.restSeconds, workoutId, next)
+        } else if (c.kind == CountdownKind.REST && s.autoNextSet && setId != null && workoutId != null) {
+            startSetTimer(setId, workoutId, s.countInSeconds)
         }
     }
 
-    private suspend fun hasSetsLeft(workoutId: Long): Boolean {
-        val exercises = gym.dao.workoutExercises(workoutId)
-        val sets = gym.dao.workoutSets(workoutId)
-        return WorkoutLogic.nextSetToDo(exercises, sets, null) != null
+    private suspend fun nextSet(workoutId: Long, after: Long): Long? =
+        WorkoutLogic.nextSetToDo(gym.dao.workoutExercises(workoutId), gym.dao.workoutSets(workoutId), after)
+
+    /** Starts timing a set: a countdown for timed exercises, otherwise a count-up stopwatch. */
+    suspend fun startSetTimer(setId: Long, workoutId: Long, countInSeconds: Int) {
+        val set = gym.dao.set(setId)?.takeIf { !it.isDone } ?: return
+        val we = gym.dao.workoutExercise(set.workoutExerciseId) ?: return
+        val exercise = gym.dao.exercise(we.exerciseId) ?: return
+        if (_state.value.countdown?.kind == CountdownKind.REST) stopCountdown()
+        if (exercise.type == com.stoicstrides.exercitium.data.db.ExerciseType.TIME) {
+            startCountdown(CountdownKind.SET, exercise.name, set.durationSec ?: 0, set.id, workoutId, countInSeconds)
+        } else {
+            startStopwatch(set.id, workoutId, countInSeconds)
+        }
     }
 
     // ---- Stopwatch ----
 
-    fun startStopwatch(setId: Long?, workoutId: Long?) {
+    fun startStopwatch(setId: Long?, workoutId: Long?, countInSeconds: Int = 0) {
         val now = clock()
-        val s = Stopwatch(setId = setId, workoutId = workoutId, startedAt = now)
+        val s = Stopwatch(setId = setId, workoutId = workoutId, startedAt = now + countInSeconds.coerceAtLeast(0) * 1000L)
         save(_state.value.copy(stopwatch = s))
         notifications.showStopwatch(s, now)
     }
@@ -129,10 +164,13 @@ class TimerController(
         save(_state.value.copy(stopwatch = null))
     }
 
-    /** Stops the stopwatch and writes its time into the set it belongs to. Returns the seconds. */
-    suspend fun finishStopwatch(): Int? {
+    /**
+     * Stops the stopwatch and writes its time into the set it belongs to, less [offsetSeconds]
+     * (the moment it takes to put the weight down and pick the phone up). Returns the seconds.
+     */
+    suspend fun finishStopwatch(offsetSeconds: Int = 0): Int? {
         val s = _state.value.stopwatch ?: return null
-        val seconds = (TimerMath.elapsedMs(s, clock()) / 1000.0).roundToInt()
+        val seconds = ((TimerMath.elapsedMs(s, clock()) / 1000.0).roundToInt() - offsetSeconds).coerceAtLeast(0)
         cancelStopwatch()
         s.setId?.let { id -> gym.editSet(id) { it.copy(durationSec = seconds) } }
         return seconds

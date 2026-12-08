@@ -209,6 +209,28 @@ private fun TimersCard(settings: AppSettings, onChange: ((AppSettings) -> AppSet
             label = { if (it) "On" else "Off" },
             onSelect = { v -> onChange { it.copy(autoRest = v) } },
         )
+        FieldLabel("Count-in before a set's timer")
+        SegmentedChoice(
+            options = listOf(0, 1, 2, 3, 5),
+            current = settings.countInSeconds,
+            label = { if (it == 0) "Off" else "$it s" },
+            onSelect = { v -> onChange { it.copy(countInSeconds = v) } },
+        )
+        FieldLabel("Taken off when you tap Stop")
+        SegmentedChoice(
+            options = listOf(0, 1, 2, 3, 4),
+            current = settings.stopOffsetSeconds,
+            label = { if (it == 0) "None" else "$it s" },
+            onSelect = { v -> onChange { it.copy(stopOffsetSeconds = v) } },
+        )
+        MutedText("Covers putting the weight down and picking up the phone.")
+        FieldLabel("Go straight into the next set after rest")
+        SegmentedChoice(
+            options = listOf(true, false),
+            current = settings.autoNextSet,
+            label = { if (it) "On" else "Off" },
+            onSelect = { v -> onChange { it.copy(autoNextSet = v) } },
+        )
         FieldLabel("Alert")
         SegmentedChoice(
             options = listOf(true, false),

@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -42,7 +44,8 @@ private fun CreationExtras.gym(): GymRepository = container().gym
 
 private val sharing = SharingStarted.WhileSubscribed(5_000)
 
-fun defaultWeightKg(unit: GymWeightUnit): Double = when (unit) {
+/** A first-ever set starts at the bottom of the weight steps (14 kg on a Matrix stack), else 20 kg / 45 lb. */
+fun defaultWeightKg(unit: GymWeightUnit, ladder: List<Double> = emptyList()): Double = ladder.firstOrNull { it > 0 } ?: when (unit) {
     GymWeightUnit.KILOGRAMS -> 20.0
     GymWeightUnit.POUNDS -> Units.lbToKg(45.0)
 }
@@ -51,6 +54,7 @@ fun defaultWeightKg(unit: GymWeightUnit): Double = when (unit) {
 class GymViewModel(
     private val repo: GymRepository,
     private val settingsRepo: com.stoicstrides.exercitium.data.settings.SettingsRepository,
+    private val settingsNow: StateFlow<AppSettings>,
 ) : ViewModel() {
     val exercises = repo.dao.observeExercises().stateIn(viewModelScope, sharing, emptyList())
     val routines = repo.dao.observeRoutines().stateIn(viewModelScope, sharing, emptyList())
@@ -58,7 +62,7 @@ class GymViewModel(
     val recentWorkouts = repo.dao.observeRecentWorkouts(12).stateIn(viewModelScope, sharing, emptyList())
 
     fun startWorkout(routineId: Long?, unit: GymWeightUnit, onStarted: (Long) -> Unit) {
-        viewModelScope.launch { onStarted(repo.startWorkout(routineId, defaultWeightKg(unit))) }
+        viewModelScope.launch { onStarted(repo.startWorkout(routineId, defaultWeightKg(unit, settingsNow.value.weightStepsKg))) }
     }
 
     /** Gym days this week (Monday to Sunday). */
@@ -70,7 +74,7 @@ class GymViewModel(
         repo.dao.observeWorkoutDays(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
 
     fun backfill(routineId: Long?, epochDay: Long, unit: GymWeightUnit, onCreated: (Long) -> Unit) {
-        viewModelScope.launch { onCreated(repo.backfillWorkout(routineId, epochDay, defaultWeightKg(unit))) }
+        viewModelScope.launch { onCreated(repo.backfillWorkout(routineId, epochDay, defaultWeightKg(unit, settingsNow.value.weightStepsKg))) }
     }
 
     fun createRoutine(onCreated: (Long) -> Unit) {
@@ -100,13 +104,25 @@ class GymViewModel(
     suspend fun exercise(id: Long): Exercise? = repo.dao.exercise(id)
 
     companion object {
-        val Factory = viewModelFactory { initializer { GymViewModel(gym(), container().settings) } }
+        val Factory = viewModelFactory { initializer { GymViewModel(gym(), container().settings, container().settingsNow) } }
     }
 }
 
 class RoutineEditorViewModel(private val repo: GymRepository, val routineId: Long) : ViewModel() {
     val routine = repo.dao.observeRoutine(routineId).stateIn(viewModelScope, sharing, null)
     val items = repo.dao.observeRoutineItems(routineId).stateIn(viewModelScope, sharing, emptyList())
+
+    /** Ticked sets of every exercise in the routine, for the routine's progress graph. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val histories: StateFlow<Map<Long, List<com.stoicstrides.exercitium.data.db.ExerciseSetRow>>> =
+        repo.dao.observeRoutineItems(routineId)
+            .map { list -> list.map { it.entry.exerciseId }.distinct() }
+            .distinctUntilChanged()
+            .flatMapLatest { ids ->
+                if (ids.isEmpty()) flowOf(emptyMap())
+                else combine(ids.map { id -> repo.dao.observeExerciseHistory(id).map { id to it } }) { it.toMap() }
+            }
+            .stateIn(viewModelScope, sharing, emptyMap())
 
     fun rename(name: String) = viewModelScope.launch { repo.renameRoutine(routineId, name) }
     fun add(exerciseId: Long) = viewModelScope.launch { repo.addToRoutine(routineId, exerciseId) }
@@ -143,7 +159,25 @@ class WorkoutViewModel(
     private val repo: GymRepository,
     val workoutId: Long,
     val timers: TimerController,
+    private val settingsNow: StateFlow<AppSettings>,
 ) : ViewModel() {
+
+    /** Personal bests for each exercise in this workout, kept up to date as sets are ticked. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val records: StateFlow<Map<Long, List<com.stoicstrides.exercitium.domain.PersonalBest>>> =
+        repo.dao.observeWorkoutExercises(workoutId)
+            .map { rows -> rows.map { it.entry.exerciseId to it.exerciseType }.distinct() }
+            .distinctUntilChanged()
+            .flatMapLatest { pairs ->
+                if (pairs.isEmpty()) {
+                    flowOf(emptyMap())
+                } else {
+                    combine(pairs.map { (id, type) ->
+                        repo.dao.observeExerciseHistory(id).map { id to com.stoicstrides.exercitium.domain.Stats.personalBests(type, it) }
+                    }) { it.toMap() }
+                }
+            }
+            .stateIn(viewModelScope, sharing, emptyMap())
 
     val state: StateFlow<WorkoutState> = combine(
         repo.dao.observeWorkout(workoutId),
@@ -195,7 +229,7 @@ class WorkoutViewModel(
                 val after = ui.sets.map { if (it.id == setId) it.copy(completedAt = 1L) else it }
                 val next = WorkoutLogic.nextSetToDo(ui.exercises.map { it.entry }, after, setId)
                 chosenSetId.value = next
-                if (next != null && settings.autoRest) timers.startRest(settings.restSeconds, workoutId)
+                if (next != null && settings.autoRest) timers.startRest(settings.restSeconds, workoutId, next)
             }
         }
     }
@@ -215,8 +249,10 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val we = repo.dao.workoutExercise(workoutExerciseId) ?: return@launch
             if (we.status != com.stoicstrides.exercitium.data.db.ExerciseStatus.ACTIVE) repo.setSkipped(we.id, false)
-            if (repo.dao.setsFor(we.id).none { !it.isDone }) repo.addSet(we.id, defaultWeightKg(unit))
+            if (repo.dao.setsFor(we.id).none { !it.isDone }) repo.addSet(we.id, defaultWeightKg(unit, settingsNow.value.weightStepsKg))
             currentExercise.value = we.id
+            // During a rest, the rest now leads into this exercise.
+            timers.setRestNext(repo.dao.setsFor(we.id).firstOrNull { !it.isDone }?.id)
         }
     }
 
@@ -226,13 +262,15 @@ class WorkoutViewModel(
     }
 
     /** Starts timing a set: count-up for reps and distance, countdown for timed exercises. */
-    fun startSet(info: SetInfo) {
+    fun startSet(info: SetInfo, settings: AppSettings) {
         if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()
         currentExercise.value = info.row.entry.id
         if (info.row.exerciseType == com.stoicstrides.exercitium.data.db.ExerciseType.TIME) {
-            timers.startCountdown(CountdownKind.SET, info.row.exerciseName, info.set.durationSec ?: 0, info.set.id, workoutId)
+            timers.startCountdown(
+                CountdownKind.SET, info.row.exerciseName, info.set.durationSec ?: 0, info.set.id, workoutId, settings.countInSeconds,
+            )
         } else {
-            timers.startStopwatch(info.set.id, workoutId)
+            timers.startStopwatch(info.set.id, workoutId, settings.countInSeconds)
         }
     }
 
@@ -245,10 +283,10 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val cd = t.countdown
             if (t.stopwatch?.setId == info.set.id) {
-                timers.finishStopwatch()
+                timers.finishStopwatch(settings.stopOffsetSeconds)
                 askingSet.value = info.set.id
             } else if (cd != null && cd.kind == CountdownKind.SET && cd.setId == info.set.id) {
-                val held = ((cd.totalMs - TimerMath.remainingMs(cd, System.currentTimeMillis())) / 1000).toInt()
+                val held = ((cd.totalMs - TimerMath.remainingMs(cd, System.currentTimeMillis())) / 1000).toInt() - settings.stopOffsetSeconds
                 timers.stopCountdown()
                 repo.editSet(info.set.id) { it.copy(durationSec = held.coerceAtLeast(0)) }
                 tick(info.set.id, settings)
@@ -277,15 +315,15 @@ class WorkoutViewModel(
         askingSet.value = setId
     }
 
-    fun startSetTimer(set: WorkoutSet) {
+    fun startSetTimer(set: WorkoutSet, settings: AppSettings) {
         val row = ui()?.rowForSet(set) ?: return
-        timers.startCountdown(CountdownKind.SET, row.exerciseName, set.durationSec ?: 0, set.id, workoutId)
+        timers.startCountdown(CountdownKind.SET, row.exerciseName, set.durationSec ?: 0, set.id, workoutId, settings.countInSeconds)
     }
 
-    fun finishStopwatch() {
+    fun finishStopwatch(settings: AppSettings) {
         viewModelScope.launch {
             val setId = timers.state.value.stopwatch?.setId
-            timers.finishStopwatch()
+            timers.finishStopwatch(settings.stopOffsetSeconds)
             if (setId != null) chosenSetId.value = setId
         }
     }
@@ -331,18 +369,18 @@ class WorkoutViewModel(
 
     fun addSet(workoutExerciseId: Long, unit: GymWeightUnit) {
         viewModelScope.launch {
-            val id = repo.addSet(workoutExerciseId, defaultWeightKg(unit))
+            val id = repo.addSet(workoutExerciseId, defaultWeightKg(unit, settingsNow.value.weightStepsKg))
             if (id > 0) chosenSetId.value = id
         }
     }
 
     fun addExercise(exerciseId: Long, unit: GymWeightUnit) {
-        viewModelScope.launch { repo.addExerciseToWorkout(workoutId, exerciseId, defaultWeightKg(unit)) }
+        viewModelScope.launch { repo.addExerciseToWorkout(workoutId, exerciseId, defaultWeightKg(unit, settingsNow.value.weightStepsKg)) }
     }
 
     fun swap(workoutExerciseId: Long, exerciseId: Long, unit: GymWeightUnit) {
         viewModelScope.launch {
-            repo.swapExercise(workoutExerciseId, exerciseId, defaultWeightKg(unit))
+            repo.swapExercise(workoutExerciseId, exerciseId, defaultWeightKg(unit, settingsNow.value.weightStepsKg))
             chosenSetId.value = null
         }
     }
@@ -373,6 +411,8 @@ class WorkoutViewModel(
     }
 
     companion object {
-        fun factory(id: Long) = viewModelFactory { initializer { WorkoutViewModel(gym(), id, container().timers) } }
+        fun factory(id: Long) = viewModelFactory {
+            initializer { WorkoutViewModel(gym(), id, container().timers, container().settingsNow) }
+        }
     }
 }

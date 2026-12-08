@@ -113,6 +113,22 @@ object Stats {
         return out
     }
 
+    /** The measure a routine's graph uses for each exercise type. */
+    fun primaryMetric(type: ExerciseType): Metric = metricsFor(type).first()
+
+    /**
+     * Progress as % change from the first session: +10% means 10% better. Pace counts as better
+     * when it goes down. Empty if there is no starting value to compare with.
+     */
+    fun progressPercent(points: List<ChartPoint>, metric: Metric): List<ChartPoint> {
+        val first = points.firstOrNull()?.value ?: return emptyList()
+        if (first == 0.0) return emptyList()
+        val lowerIsBetter = metric == Metric.RUN_PACE
+        return points.map {
+            ChartPoint(it.epochDay, if (lowerIsBetter) (first - it.value) / first * 100 else (it.value - first) / first * 100)
+        }
+    }
+
     // ---- Display ----
 
     fun format(kind: ValueKind, value: Double, gym: GymWeightUnit, distance: DistanceUnit): String = when (kind) {

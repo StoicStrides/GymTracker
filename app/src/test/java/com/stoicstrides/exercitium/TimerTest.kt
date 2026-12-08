@@ -58,6 +58,15 @@ class TimerMathTest {
     }
 
     @Test
+    fun countInKeepsTheRingFullAndCountsDown() {
+        val c = Countdown(kind = CountdownKind.SET, totalMs = 30_000, endAt = 33_000, startsAt = 3_000)
+        assertEquals(30_000L, TimerMath.remainingMs(c, 1_000))
+        assertEquals(2, TimerMath.countInLeft(c.startsAt, 1_500))
+        assertEquals(0, TimerMath.countInLeft(c.startsAt, 3_000))
+        assertEquals(0, TimerMath.elapsedMs(Stopwatch(startedAt = 3_000), 2_000))
+    }
+
+    @Test
     fun stopwatchCountsOnlyRunningTime() {
         var s = Stopwatch(startedAt = 1_000)
         s = TimerMath.pause(s, 11_000)
@@ -174,5 +183,35 @@ class TimerControllerTest {
         assertEquals(630, timers.finishStopwatch())
         assertEquals(630, repo.dao.set(set.id)!!.durationSec)
         assertFalse(timers.state.value.stopwatch != null)
+    }
+
+    @Test
+    fun countInAndStopOffsetAreApplied() = runBlocking {
+        val run = repo.createExercise(Exercise(name = "Squat", type = ExerciseType.WEIGHT_REPS))
+        val w = repo.startWorkout(null, 20.0)
+        repo.addExerciseToWorkout(w, run, 20.0)
+        val set = repo.dao.workoutSets(w).first()
+        timers.startStopwatch(set.id, w, countInSeconds = 3)
+        now += 3_000 + 40_000
+        assertEquals(38, timers.finishStopwatch(offsetSeconds = 2))
+        assertEquals(38, repo.dao.set(set.id)!!.durationSec)
+    }
+
+    @Test
+    fun restLeadsStraightIntoTheNextSetWhenAsked() = runBlocking {
+        val squat = repo.createExercise(Exercise(name = "Squat", type = ExerciseType.WEIGHT_REPS))
+        val routine = repo.createRoutine("Legs")
+        repo.addToRoutine(routine, squat)
+        val w = repo.startWorkout(routine, 20.0)
+        val sets = repo.dao.workoutSets(w)
+        repo.setDone(sets[0].id, true)
+        SettingsRepository(context).update { it.copy(autoNextSet = true, countInSeconds = 3) }
+        timers.startRest(90, w, sets[1].id)
+        now += 90_000
+        timers.onAlarm()
+        val sw = timers.state.value.stopwatch!!
+        assertEquals(sets[1].id, sw.setId)
+        assertEquals(now + 3_000, sw.startedAt)
+        SettingsRepository(context).update { it.copy(autoNextSet = false) }
     }
 }

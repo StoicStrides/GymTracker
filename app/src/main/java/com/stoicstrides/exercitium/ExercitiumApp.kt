@@ -1,6 +1,7 @@
 package com.stoicstrides.exercitium
 
 import android.app.Application
+import kotlinx.coroutines.flow.stateIn
 import com.stoicstrides.exercitium.data.BodyRepository
 import com.stoicstrides.exercitium.data.GymRepository
 import com.stoicstrides.exercitium.data.backup.BackupManager
@@ -25,4 +26,11 @@ class AppContainer(app: Application) {
     val body = BodyRepository(db)
     val backup = BackupManager(app, settings, db)
     val timers = TimerController(app, gym, settings)
+
+    /** The latest settings, for defaults chosen outside the screens (such as a new exercise's first weight). */
+    val settingsNow = settings.settings.stateIn(
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
+        kotlinx.coroutines.flow.SharingStarted.Eagerly,
+        com.stoicstrides.exercitium.data.settings.AppSettings(),
+    )
 }

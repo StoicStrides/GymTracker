@@ -16,8 +16,11 @@ data class Countdown(
     val totalMs: Long = 0,
     val endAt: Long? = null,
     val remainingMs: Long? = null,
+    /** For a set timer: the set. For a rest: the set that comes next. */
     val setId: Long? = null,
     val workoutId: Long? = null,
+    /** When a count-in is used, the moment the real timing starts. */
+    val startsAt: Long? = null,
 ) {
     val running: Boolean get() = endAt != null
 }
@@ -40,7 +43,13 @@ data class TimerState(
 )
 
 object TimerMath {
-    fun remainingMs(c: Countdown, now: Long): Long = c.endAt?.let { max(0L, it - now) } ?: max(0L, c.remainingMs ?: 0L)
+    /** Never more than the total, so a count-in shows a full ring. */
+    fun remainingMs(c: Countdown, now: Long): Long =
+        (c.endAt?.let { max(0L, it - now) } ?: max(0L, c.remainingMs ?: 0L)).coerceAtMost(max(c.totalMs, 0L))
+
+    /** Seconds of count-in left (0 once timing has started). */
+    fun countInLeft(startsAt: Long?, now: Long): Int =
+        if (startsAt == null || now >= startsAt) 0 else ((startsAt - now + 999) / 1000).toInt()
 
     /** Fraction left, 1 at the start and 0 at the end. */
     fun fractionLeft(c: Countdown, now: Long): Float =

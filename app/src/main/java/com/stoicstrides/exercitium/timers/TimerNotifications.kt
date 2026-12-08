@@ -88,7 +88,8 @@ class TimerNotifications(private val context: Context) {
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
         if (s.running) {
-            b.setUsesChronometer(true).setWhen(now - TimerMath.elapsedMs(s, now)).setShowWhen(true)
+            // During a count-in the chronometer starts below zero and counts up to the start.
+            b.setUsesChronometer(true).setWhen((s.startedAt ?: now) - s.accumulatedMs).setShowWhen(true)
         } else {
             b.setContentText("Paused · ${Units.formatDuration((TimerMath.elapsedMs(s, now) / 1000).toInt())}").setShowWhen(false)
         }

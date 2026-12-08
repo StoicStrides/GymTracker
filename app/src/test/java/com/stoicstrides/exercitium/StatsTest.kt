@@ -100,4 +100,13 @@ class StatsTest {
     fun noRowsNoRecords() {
         assertTrue(Stats.personalBests(ExerciseType.TIME, emptyList()).isEmpty())
     }
+
+    @Test
+    fun routineProgressInPercent() {
+        val up = Stats.progressPercent(listOf(ChartPoint(1, 40.0), ChartPoint(2, 50.0)), Metric.HEAVIEST)
+        assertEquals(listOf(0.0, 25.0), up.map { it.value })
+        val pace = Stats.progressPercent(listOf(ChartPoint(1, 300.0), ChartPoint(2, 270.0)), Metric.RUN_PACE)
+        assertEquals("faster pace counts as progress", 10.0, pace[1].value, 1e-9)
+        assertTrue(Stats.progressPercent(emptyList(), Metric.HEAVIEST).isEmpty())
+    }
 }
