@@ -166,14 +166,16 @@ class WorkoutViewModel(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val records: StateFlow<Map<Long, List<com.stoicstrides.exercitium.domain.PersonalBest>>> =
         repo.dao.observeWorkoutExercises(workoutId)
-            .map { rows -> rows.map { it.entry.exerciseId to it.exerciseType }.distinct() }
+            .map { rows -> rows.map { Triple(it.entry.exerciseId, it.exerciseType, it.exerciseInverted) }.distinct() }
             .distinctUntilChanged()
-            .flatMapLatest { pairs ->
-                if (pairs.isEmpty()) {
+            .flatMapLatest { triples ->
+                if (triples.isEmpty()) {
                     flowOf(emptyMap())
                 } else {
-                    combine(pairs.map { (id, type) ->
-                        repo.dao.observeExerciseHistory(id).map { id to com.stoicstrides.exercitium.domain.Stats.personalBests(type, it) }
+                    combine(triples.map { (id, type, inverted) ->
+                        repo.dao.observeExerciseHistory(id).map {
+                            id to com.stoicstrides.exercitium.domain.Stats.personalBests(type, it, inverted)
+                        }
                     }) { it.toMap() }
                 }
             }

@@ -458,6 +458,14 @@ private fun SetStep(
                 ExButton("Skip", onClick = { vm.timers.stopCountdown() }, modifier = Modifier.weight(1f))
             }
         }
+        if (running) {
+            ExButton(
+                "Cancel this set's timer",
+                onClick = { vm.cancelSetTiming(info) },
+                kind = ButtonKind.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (!running) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Go straight into the next set after rest", style = Ex.type.bodySmall, color = c.text, modifier = Modifier.weight(1f))
@@ -468,9 +476,6 @@ private fun SetStep(
             }
         }
         SetNotes(info, ui, records[info.row.entry.exerciseId].orEmpty(), lastTime[info.row.entry.exerciseId].orEmpty(), settings)
-        if (running) {
-            ExButton("Cancel timing", onClick = { vm.cancelSetTiming(info) }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
-        }
         Spacer(Modifier.navigationBarsPadding().height(4.dp))
     }
 }
@@ -487,7 +492,14 @@ private fun SetNotes(
     val c = Ex.colors
     val type = info.row.exerciseType
     fun text(set: WorkoutSet) = WorkoutLogic.summary(type, set, settings.gymWeightUnit, settings.distanceUnit)
-    val best = (records.firstOrNull { it.kind == com.stoicstrides.exercitium.domain.PbKind.HEAVIEST } ?: records.firstOrNull())?.set
+    val bestPb = records.firstOrNull {
+        it.kind == com.stoicstrides.exercitium.domain.PbKind.HEAVIEST || it.kind == com.stoicstrides.exercitium.domain.PbKind.LIGHTEST
+    } ?: records.firstOrNull()
+    val best = bestPb?.set
+    val bestWhen = bestPb?.let {
+        val day = java.time.LocalDate.ofEpochDay(it.epochDay)
+        if (day == java.time.LocalDate.now()) "today" else day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.UK))
+    }
     val previousHere = ui.setsFor(info.row.entry.id).lastOrNull { it.isDone }
     val previous = previousHere ?: lastTime.lastOrNull()
     if (best == null && previous == null) return
@@ -502,7 +514,7 @@ private fun SetNotes(
     ) {
         if (best != null) {
             Column(Modifier.weight(1f)) {
-                MutedText("Best")
+                MutedText("Best ever \u00b7 $bestWhen")
                 Text(text(best), style = Ex.type.bodySmall, color = c.text)
             }
         }

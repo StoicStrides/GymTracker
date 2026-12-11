@@ -21,6 +21,7 @@ class TimerReceiver : BroadcastReceiver() {
                     ACTION_ALARM -> timers.onAlarm()
                     ACTION_ADD_15 -> timers.addTime(15)
                     ACTION_STOP -> timers.stopCountdown()
+                    ACTION_CANCEL_STOPWATCH -> timers.cancelStopwatch()
                 }
             } finally {
                 pending.finish()
@@ -32,6 +33,7 @@ class TimerReceiver : BroadcastReceiver() {
         const val ACTION_ALARM = "com.stoicstrides.exercitium.TIMER_ALARM"
         const val ACTION_ADD_15 = "com.stoicstrides.exercitium.TIMER_ADD_15"
         const val ACTION_STOP = "com.stoicstrides.exercitium.TIMER_STOP"
+        const val ACTION_CANCEL_STOPWATCH = "com.stoicstrides.exercitium.STOPWATCH_CANCEL"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

@@ -69,6 +69,7 @@ fun ExerciseEditDialog(
     var name by remember { mutableStateOf(initial?.name ?: initialName) }
     var type by remember { mutableStateOf(initial?.type ?: ExerciseType.WEIGHT_REPS) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var lowerIsBetter by remember { mutableStateOf(initial?.lowerIsBetter ?: false) }
     var showNotes by remember { mutableStateOf(!initial?.notes.isNullOrBlank()) }
     var pace by remember { mutableStateOf(initial?.targetSecPerRep?.let { com.stoicstrides.exercitium.domain.units.Units.formatNumber(it, 1) } ?: "") }
     val paceValue = com.stoicstrides.exercitium.domain.units.Units.parseDecimal(pace)
@@ -129,6 +130,15 @@ fun ExerciseEditDialog(
                         color = c.danger,
                     )
                 }
+                if (type == ExerciseType.WEIGHT_REPS) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Less weight is progress", style = Ex.type.body, color = c.text)
+                            MutedText("For assisted machines, such as dip or pull-up assist.")
+                        }
+                        androidx.compose.material3.Switch(checked = lowerIsBetter, onCheckedChange = { lowerIsBetter = it })
+                    }
+                }
                 if (type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS) {
                     OutlinedTextField(
                         value = pace,
@@ -170,6 +180,7 @@ fun ExerciseEditDialog(
                             type = type,
                             notes = notes.trim().ifBlank { null },
                             targetSecPerRep = if (keepsPace && pace.isNotBlank()) paceValue else null,
+                            lowerIsBetter = type == ExerciseType.WEIGHT_REPS && lowerIsBetter,
                         ),
                     )
                 },

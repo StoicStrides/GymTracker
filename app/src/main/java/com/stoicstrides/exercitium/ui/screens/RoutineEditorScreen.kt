@@ -298,7 +298,7 @@ private fun RoutineProgressCard(
                     label = item.exerciseName,
                     color = colour,
                     points = com.stoicstrides.exercitium.domain.Stats.progressPercent(
-                        com.stoicstrides.exercitium.domain.Stats.series(rows, metric), metric,
+                        com.stoicstrides.exercitium.domain.Stats.series(rows, metric, item.exerciseInverted), metric, item.exerciseInverted,
                     ),
                     rightAxis = false,
                     format = { v -> (if (v >= 0) "+" else "") + com.stoicstrides.exercitium.domain.units.Units.formatNumber(v, 0) + "%" },
@@ -307,7 +307,7 @@ private fun RoutineProgressCard(
                 com.stoicstrides.exercitium.ui.components.ChartSeries(
                     label = item.exerciseName,
                     color = colour,
-                    points = com.stoicstrides.exercitium.domain.Stats.series(rows, com.stoicstrides.exercitium.domain.Metric.HEAVIEST),
+                    points = com.stoicstrides.exercitium.domain.Stats.series(rows, com.stoicstrides.exercitium.domain.Metric.HEAVIEST, item.exerciseInverted),
                     rightAxis = false,
                     format = { v -> com.stoicstrides.exercitium.domain.units.Units.formatGymWeight(v, settings.gymWeightUnit) },
                 )
@@ -338,7 +338,7 @@ private fun RoutineProgressCard(
             }
         }
         MutedText(
-            if (percent) "Change in each exercise's main record since its first session: heaviest weight, most reps, longest time or pace."
+            if (percent) "Change in each exercise's main record since its first session: heaviest weight (lightest for assisted ones), most reps, longest time or pace."
             else "Heaviest weight each session, for weight exercises.",
         )
     }

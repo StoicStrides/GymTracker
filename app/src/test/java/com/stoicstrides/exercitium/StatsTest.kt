@@ -109,4 +109,15 @@ class StatsTest {
         assertEquals("faster pace counts as progress", 10.0, pace[1].value, 1e-9)
         assertTrue(Stats.progressPercent(emptyList(), Metric.HEAVIEST).isEmpty())
     }
+
+    @Test
+    fun assistedExercisesCountLessWeightAsProgress() {
+        val rows = listOf(row(1, 10, 40.0, 8), row(2, 12, 32.0, 8), row(3, 14, 36.0, 10))
+        val pb = Stats.personalBests(ExerciseType.WEIGHT_REPS, rows, inverted = true).first()
+        assertEquals(PbKind.LIGHTEST, pb.kind)
+        assertEquals(32.0, pb.value, 0.0)
+        val series = Stats.series(rows, Metric.HEAVIEST, inverted = true)
+        assertEquals(listOf(40.0, 32.0, 36.0), series.map { it.value })
+        assertEquals(20.0, Stats.progressPercent(series, Metric.HEAVIEST, inverted = true)[1].value, 1e-9)
+    }
 }

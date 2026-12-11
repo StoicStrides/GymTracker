@@ -35,7 +35,7 @@ fun metricsFor(type: ExerciseType): List<Metric> = when (type) {
 
 data class ChartPoint(val epochDay: Long, val value: Double)
 
-enum class PbKind { HEAVIEST, MOST_REPS, LONGEST_TIME, LONGEST_DISTANCE, FASTEST_PACE, FASTEST_AT_DISTANCE }
+enum class PbKind { HEAVIEST, LIGHTEST, MOST_REPS, LONGEST_TIME, LONGEST_DISTANCE, FASTEST_PACE, FASTEST_AT_DISTANCE }
 
 /** A record, with the set that holds it. [distanceM] is set for "fastest at a distance". */
 data class PersonalBest(
@@ -56,14 +56,18 @@ object Stats {
     }
 
     /** One point per workout, in date order. Workouts without the value are left out. */
-    fun series(rows: List<ExerciseSetRow>, metric: Metric): List<ChartPoint> =
+    /** One point per workout. With [inverted] (assisted exercises), "heaviest" becomes the lightest. */
+    fun series(rows: List<ExerciseSetRow>, metric: Metric, inverted: Boolean = false): List<ChartPoint> =
         rows.groupBy { it.workoutId }.mapNotNull { (_, group) ->
             val sets = group.map { it.set }
-            value(sets, metric)?.let { ChartPoint(group.first().epochDay, it) }
+            value(sets, metric, inverted)?.let { ChartPoint(group.first().epochDay, it) }
         }.sortedBy { it.epochDay }
 
-    private fun value(sets: List<WorkoutSet>, metric: Metric): Double? = when (metric) {
-        Metric.HEAVIEST -> sets.mapNotNull { it.weightKg }.maxOrNull()
+    fun metricLabel(metric: Metric, inverted: Boolean): String =
+        if (inverted && metric == Metric.HEAVIEST) "Lightest" else metric.label
+
+    private fun value(sets: List<WorkoutSet>, metric: Metric, inverted: Boolean): Double? = when (metric) {
+        Metric.HEAVIEST -> sets.mapNotNull { it.weightKg }.filter { it > 0 }.let { if (inverted) it.minOrNull() else it.maxOrNull() }
         Metric.VOLUME -> sets.filter { it.weightKg != null && it.reps != null }
             .takeIf { it.isNotEmpty() }?.sumOf { it.weightKg!! * it.reps!! }
         Metric.MOST_REPS -> sets.mapNotNull { it.reps }.maxOrNull()?.toDouble()
@@ -78,7 +82,7 @@ object Stats {
     }
 
     /** Personal bests, worked out fresh from ticked sets so an edit or undo always corrects them. */
-    fun personalBests(type: ExerciseType, rows: List<ExerciseSetRow>): List<PersonalBest> {
+    fun personalBests(type: ExerciseType, rows: List<ExerciseSetRow>, inverted: Boolean = false): List<PersonalBest> {
         if (rows.isEmpty()) return emptyList()
         val out = mutableListOf<PersonalBest>()
         fun best(kind: PbKind, select: (WorkoutSet) -> Double?, tieBreak: (WorkoutSet) -> Double = { 0.0 }, lowerIsBetter: Boolean = false) {
@@ -91,7 +95,11 @@ object Stats {
         }
         when (type) {
             ExerciseType.WEIGHT_REPS -> {
-                best(PbKind.HEAVIEST, { it.weightKg }, { (it.reps ?: 0).toDouble() })
+                if (inverted) {
+                    best(PbKind.LIGHTEST, { it.weightKg }, { (it.reps ?: 0).toDouble() }, lowerIsBetter = true)
+                } else {
+                    best(PbKind.HEAVIEST, { it.weightKg }, { (it.reps ?: 0).toDouble() })
+                }
                 best(PbKind.MOST_REPS, { it.reps?.toDouble() }, { it.weightKg ?: 0.0 })
             }
             ExerciseType.REPS -> best(PbKind.MOST_REPS, { it.reps?.toDouble() })
@@ -120,10 +128,10 @@ object Stats {
      * Progress as % change from the first session: +10% means 10% better. Pace counts as better
      * when it goes down. Empty if there is no starting value to compare with.
      */
-    fun progressPercent(points: List<ChartPoint>, metric: Metric): List<ChartPoint> {
+    fun progressPercent(points: List<ChartPoint>, metric: Metric, inverted: Boolean = false): List<ChartPoint> {
         val first = points.firstOrNull()?.value ?: return emptyList()
         if (first == 0.0) return emptyList()
-        val lowerIsBetter = metric == Metric.RUN_PACE
+        val lowerIsBetter = metric == Metric.RUN_PACE || (inverted && metric == Metric.HEAVIEST)
         return points.map {
             ChartPoint(it.epochDay, if (lowerIsBetter) (first - it.value) / first * 100 else (it.value - first) / first * 100)
         }
@@ -153,6 +161,7 @@ object Stats {
 
     fun pbLabel(pb: PersonalBest, distance: DistanceUnit): String = when (pb.kind) {
         PbKind.HEAVIEST -> "Heaviest"
+        PbKind.LIGHTEST -> "Least weight"
         PbKind.MOST_REPS -> "Most reps"
         PbKind.LONGEST_TIME -> "Longest"
         PbKind.LONGEST_DISTANCE -> "Furthest"
@@ -161,7 +170,7 @@ object Stats {
     }
 
     fun pbKind(kind: PbKind): ValueKind = when (kind) {
-        PbKind.HEAVIEST -> ValueKind.WEIGHT
+        PbKind.HEAVIEST, PbKind.LIGHTEST -> ValueKind.WEIGHT
         PbKind.MOST_REPS -> ValueKind.COUNT
         PbKind.LONGEST_TIME, PbKind.FASTEST_AT_DISTANCE -> ValueKind.DURATION
         PbKind.LONGEST_DISTANCE -> ValueKind.DISTANCE

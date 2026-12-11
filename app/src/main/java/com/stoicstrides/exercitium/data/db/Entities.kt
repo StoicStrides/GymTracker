@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -27,6 +28,8 @@ data class Exercise(
     val createdAt: Long = 0,
     /** Optional slowest-safe pace: a set faster than this many seconds per rep gets a warning. */
     val targetSecPerRep: Double? = null,
+    /** True for assisted machines (such as dip assist), where less weight means progress. */
+    @ColumnInfo(defaultValue = "0") val lowerIsBetter: Boolean = false,
 )
 
 @Serializable
@@ -156,6 +159,7 @@ data class RoutineItem(
     @Embedded val entry: RoutineExercise,
     val exerciseName: String,
     val exerciseType: ExerciseType,
+    val exerciseInverted: Boolean = false,
 )
 
 data class WorkoutSummary(
@@ -169,4 +173,5 @@ data class WorkoutExerciseRow(
     val exerciseType: ExerciseType,
     val exerciseNotes: String?,
     val exerciseTargetPace: Double? = null,
+    val exerciseInverted: Boolean = false,
 )

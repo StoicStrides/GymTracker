@@ -87,6 +87,7 @@ class TimerNotifications(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .addAction(0, "Cancel", broadcast(TimerReceiver.ACTION_CANCEL_STOPWATCH, 13))
         if (s.running) {
             // During a count-in the chronometer starts below zero and counts up to the start.
             b.setUsesChronometer(true).setWhen((s.startedAt ?: now) - s.accumulatedMs).setShowWhen(true)

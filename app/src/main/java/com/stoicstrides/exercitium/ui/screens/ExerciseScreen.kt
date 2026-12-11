@@ -139,7 +139,7 @@ fun ExerciseScreen(
         val fmt: (Double) -> String = { Stats.format(metric.kind, it, settings.gymWeightUnit, settings.distanceUnit) }
         val today = remember { LocalDate.now().toEpochDay() }
         val points = remember(rows, metric, range) {
-            Stats.series(rows, metric).filter { p -> range.days == null || p.epochDay >= today - range.days }
+            Stats.series(rows, metric, e.lowerIsBetter).filter { p -> range.days == null || p.epochDay >= today - range.days }
         }
         val goal = goals.firstOrNull { it.metric == metric.name }?.value
 
@@ -153,7 +153,7 @@ fun ExerciseScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ExCard(title = "Personal bests") {
-                val pbs = remember(rows, e.type) { Stats.personalBests(e.type, rows) }
+                val pbs = remember(rows, e.type, e.lowerIsBetter) { Stats.personalBests(e.type, rows, e.lowerIsBetter) }
                 if (pbs.isEmpty()) MutedText("Tick a set and your records start here.")
                 pbs.forEach { pb ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +176,7 @@ fun ExerciseScreen(
             ExCard(title = "Progress") {
                 if (metrics.size > 1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        metrics.forEach { m -> Chip(m.label, m == metric) { metricName = m.name } }
+                        metrics.forEach { m -> Chip(Stats.metricLabel(m, e.lowerIsBetter), m == metric) { metricName = m.name } }
                     }
                 }
                 LineChart(points = points, goal = goal, format = fmt)
@@ -184,7 +184,7 @@ fun ExerciseScreen(
                     Range.entries.forEach { r -> Chip(r.label, r == range) { rangeName = r.name } }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MutedText(if (goal != null) "Goal: ${fmt(goal)}" else "No goal for ${metric.label.lowercase()}", Modifier.weight(1f))
+                    MutedText(if (goal != null) "Goal: ${fmt(goal)}" else "No goal for ${Stats.metricLabel(metric, e.lowerIsBetter).lowercase()}", Modifier.weight(1f))
                     var open by remember { mutableStateOf(false) }
                     androidx.compose.foundation.layout.Box {
                         IconButton(onClick = { open = true }) {

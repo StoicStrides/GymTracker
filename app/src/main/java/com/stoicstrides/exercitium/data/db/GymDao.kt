@@ -54,14 +54,14 @@ interface GymDao {
     suspend fun nextRoutinePosition(): Int
 
     @Query(
-        """SELECT re.*, e.name AS exerciseName, e.type AS exerciseType
+        """SELECT re.*, e.name AS exerciseName, e.type AS exerciseType, e.lowerIsBetter AS exerciseInverted
            FROM routine_exercises re JOIN exercises e ON e.id = re.exerciseId
            WHERE re.routineId = :routineId ORDER BY re.position""",
     )
     fun observeRoutineItems(routineId: Long): Flow<List<RoutineItem>>
 
     @Query(
-        """SELECT re.*, e.name AS exerciseName, e.type AS exerciseType
+        """SELECT re.*, e.name AS exerciseName, e.type AS exerciseType, e.lowerIsBetter AS exerciseInverted
            FROM routine_exercises re JOIN exercises e ON e.id = re.exerciseId
            WHERE re.routineId = :routineId ORDER BY re.position""",
     )
@@ -115,7 +115,7 @@ interface GymDao {
 
     @Query(
         """SELECT we.*, e.name AS exerciseName, e.type AS exerciseType, e.notes AS exerciseNotes,
-                  e.targetSecPerRep AS exerciseTargetPace
+                  e.targetSecPerRep AS exerciseTargetPace, e.lowerIsBetter AS exerciseInverted
            FROM workout_exercises we JOIN exercises e ON e.id = we.exerciseId
            WHERE we.workoutId = :workoutId ORDER BY we.position""",
     )

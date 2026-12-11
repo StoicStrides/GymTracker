@@ -80,7 +80,22 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version4To5AddsLessIsBetterDefaultingOff() {
+        helper.createDatabase(DB5, 4).apply {
+            execSQL("INSERT INTO exercises (id, name, type, notes, archived, createdAt, targetSecPerRep) VALUES (1, 'Dip assist', 'WEIGHT_REPS', NULL, 0, 5, NULL)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB5, 5, true)
+        db.query("SELECT name, lowerIsBetter FROM exercises").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Dip assist", it.getString(0))
+            assertEquals(0, it.getInt(1))
+        }
+    }
+
     private companion object {
+        const val DB5 = "migration-test-5.db"
         const val DB4 = "migration-test-4.db"
         const val DB3 = "migration-test-3.db"
         const val DB = "migration-test.db"
