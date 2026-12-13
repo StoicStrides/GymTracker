@@ -310,6 +310,20 @@ class WorkoutViewModel(
         tick(setId, settings)
     }
 
+    /** Throws away an accidental timing: the set goes back to its START screen. */
+    fun discardTiming(setId: Long) {
+        askingSet.value = null
+        viewModelScope.launch { repo.editSet(setId) { it.copy(durationSec = null) } }
+    }
+
+    fun moveSet(setId: Long, toIndex: Int) {
+        viewModelScope.launch { repo.moveSet(setId, toIndex) }
+    }
+
+    fun moveExercise(workoutExerciseId: Long, toIndex: Int) {
+        viewModelScope.launch { repo.moveWorkoutExercise(workoutExerciseId, toIndex) }
+    }
+
     /** Undo for a saved set: untick it, cancel the rest and ask again. */
     fun undoSave(setId: Long) {
         if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()

@@ -48,6 +48,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
@@ -211,13 +215,65 @@ private fun WorkoutContent(
             ProgressLine(done, total)
         }
 
+        // Hold an exercise's name and drag to move the whole exercise.
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        var draggingExercise by remember { mutableStateOf<Long?>(null) }
+        var exerciseDrag by remember { mutableFloatStateOf(0f) }
+        val view = LocalView.current
+        fun dropExercise(id: Long) {
+            val items = listState.layoutInfo.visibleItemsInfo
+            val me = items.firstOrNull { it.key == id }
+            if (me != null) {
+                val centre = me.offset + me.size / 2 + exerciseDrag
+                val target = items.filter { it.key is Long }.firstOrNull { centre >= it.offset && centre < it.offset + it.size }
+                    ?: if (exerciseDrag < 0) items.firstOrNull { it.key is Long } else items.lastOrNull { it.key is Long }
+                val to = ui.exercises.indexOfFirst { it.entry.id == target?.key }
+                if (to >= 0 && target?.key != id) vm.moveExercise(id, to)
+            }
+            Haptics.confirm(view)
+            draggingExercise = null
+            exerciseDrag = 0f
+        }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(ui.exercises, key = { it.entry.id }) { row ->
+                val dragging = draggingExercise == row.entry.id
                 ExerciseBlock(
+                    modifier = Modifier
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (dragging) exerciseDrag else 0f
+                            scaleX = if (dragging) 1.02f else 1f
+                            scaleY = if (dragging) 1.02f else 1f
+                            shadowElevation = if (dragging) 12.dp.toPx() else 0f
+                        },
+                    headerModifier = if (ui.active) {
+                        Modifier.pointerInput(row.entry.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    Haptics.confirm(view)
+                                    draggingExercise = row.entry.id
+                                    exerciseDrag = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    exerciseDrag += amount.y
+                                },
+                                onDragEnd = { dropExercise(row.entry.id) },
+                                onDragCancel = {
+                                    draggingExercise = null
+                                    exerciseDrag = 0f
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                    onMoveSet = vm::moveSet,
                     active = ui.active,
                     row = row,
                     sets = ui.setsFor(row.entry.id),
@@ -455,6 +511,9 @@ private fun ExerciseBlock(
     onEditExercise: () -> Unit,
     onRemove: () -> Unit,
     active: Boolean = true,
+    modifier: Modifier = Modifier,
+    headerModifier: Modifier = Modifier,
+    onMoveSet: (Long, Int) -> Unit = { _, _ -> },
 ) {
     val c = Ex.colors
     val skipped = row.entry.status == ExerciseStatus.SKIPPED
@@ -463,7 +522,7 @@ private fun ExerciseBlock(
     val shape = Ex.shapes.card
 
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = if (skipped) 0.55f else 1f }
             .clip(shape)
@@ -473,7 +532,7 @@ private fun ExerciseBlock(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(headerModifier)) {
                 Text(row.exerciseName, style = Ex.type.title, color = c.text)
                 if (skipped) MutedText("Skipped")
                 row.exerciseNotes?.takeIf { it.isNotBlank() }?.let {
@@ -514,10 +573,52 @@ private fun ExerciseBlock(
         if (skipped) {
             ExButton("Unskip", onClick = { onSkip(false) }, kind = ButtonKind.Quiet)
         } else {
+            // Hold a set and drag it up or down to reorder (every row is the same height).
+            var draggingSet by remember { mutableStateOf<Long?>(null) }
+            var setDrag by remember { mutableFloatStateOf(0f) }
+            val view = LocalView.current
+            val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 60.dp.toPx() }
             Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sets.forEachIndexed { index, set ->
                     androidx.compose.runtime.key(set.id) {
+                        val dragging = draggingSet == set.id
                         SetRow(
+                            modifier = Modifier
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (dragging) setDrag else 0f
+                                    shadowElevation = if (dragging) 8.dp.toPx() else 0f
+                                }
+                                .then(
+                                    if (active) {
+                                        Modifier.pointerInput(set.id) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    Haptics.confirm(view)
+                                                    draggingSet = set.id
+                                                    setDrag = 0f
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    setDrag += amount.y
+                                                },
+                                                onDragEnd = {
+                                                    val to = (index + kotlin.math.round(setDrag / stepPx).toInt()).coerceIn(0, sets.lastIndex)
+                                                    if (to != index) onMoveSet(set.id, to)
+                                                    Haptics.confirm(view)
+                                                    draggingSet = null
+                                                    setDrag = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggingSet = null
+                                                    setDrag = 0f
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             number = index + 1,
                             set = set,
                             type = row.exerciseType,
@@ -547,13 +648,14 @@ internal fun SetRow(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     active: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     // Changing or deleting a set is behind the ⋮ menu, so a stray tap never edits anything.
     val c = Ex.colors
     var menuOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
             .clip(shape)

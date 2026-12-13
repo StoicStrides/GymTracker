@@ -101,6 +101,20 @@ class GymRepositoryTest {
     }
 
     @Test
+    fun setsAndExercisesCanBeReordered() = runBlocking {
+        val a = exercise("A")
+        val b = exercise("B")
+        val w = repo.startWorkout(routine(a, b), 14.0)
+        val (weA, weB) = repo.dao.workoutExercises(w)
+        val sets = repo.dao.setsFor(weA.id)
+        repo.moveSet(sets[2].id, 0)
+        assertEquals(listOf(sets[2].id, sets[0].id, sets[1].id), repo.dao.setsFor(weA.id).map { it.id })
+        assertEquals(listOf(0, 1, 2), repo.dao.setsFor(weA.id).map { it.position })
+        repo.moveWorkoutExercise(weB.id, 0)
+        assertEquals(listOf(weB.id, weA.id), repo.dao.workoutExercises(w).map { it.id })
+    }
+
+    @Test
     fun startingWhileOneIsActiveResumesIt() = runBlocking {
         val r = routine(exercise("Squat"))
         val a = repo.startWorkout(r, 20.0)

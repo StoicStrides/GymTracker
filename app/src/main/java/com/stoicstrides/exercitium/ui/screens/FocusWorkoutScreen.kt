@@ -121,6 +121,7 @@ fun FocusWorkout(
     var dialog by remember { mutableStateOf<WorkoutDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val reduced = Ex.reducedMotion
+    val snacks = LocalSnacks.current
 
     KeepScreenOn()
     val requestNotifications = LocalRequestNotifications.current
@@ -182,6 +183,15 @@ fun FocusWorkout(
                         }
                         MenuAction.Swap -> dialog = WorkoutDialog.Swap(info.row.entry.id)
                         MenuAction.Edit -> dialog = WorkoutDialog.EditExercise(info.row.entry.exerciseId)
+                        MenuAction.DeleteSet -> {
+                            vm.cancelSetTiming(info)
+                            vm.deleteSet(info.set.id) { deleted -> snacks.show("Set deleted", "Undo") { vm.restoreSet(deleted) } }
+                        }
+                        MenuAction.DeletePrevious -> {
+                            ui.setsFor(info.row.entry.id).lastOrNull { it.isDone }?.let { prev ->
+                                vm.deleteSet(prev.id) { deleted -> snacks.show("Previous set deleted", "Undo") { vm.restoreSet(deleted) } }
+                            }
+                        }
                     }
                 }
                 when (st) {
@@ -215,7 +225,7 @@ private fun stepKey(step: FocusStep): String = when (step) {
     is FocusStep.Rest -> "set-${step.next.set.id}"
 }
 
-private enum class MenuAction { ChooseAnother, Skip, Swap, Edit }
+private enum class MenuAction { ChooseAnother, Skip, Swap, Edit, DeleteSet, DeletePrevious }
 
 // ---------------------------------------------------------------- Pick an exercise
 
@@ -325,19 +335,33 @@ private fun ExerciseChoice(row: WorkoutExerciseRow, sets: List<WorkoutSet>, onCl
 // ---------------------------------------------------------------- A set: weight box and the big timer
 
 @Composable
-private fun StepHeader(info: SetInfo, lastTime: List<WorkoutSet>?, settings: AppSettings, onMenu: (SetInfo, MenuAction) -> Unit, canSwap: Boolean) {
+private fun StepHeader(
+    info: SetInfo,
+    onMenu: (SetInfo, MenuAction) -> Unit,
+    canSwap: Boolean,
+    hasPrevious: Boolean,
+    showCounter: Boolean = false,
+) {
     val c = Ex.colors
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Text(info.row.exerciseName, style = Ex.type.display.copy(fontSize = 30.sp, lineHeight = 36.sp), color = c.text)
-            MutedText("Set ${info.number} of ${info.of}")
+        // Same width as the menu button, so the name sits in the true centre.
+        Spacer(Modifier.width(48.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                info.row.exerciseName,
+                style = Ex.type.display.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                color = c.text,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            if (showCounter) MutedText("Set ${info.number} of ${info.of}")
             info.row.exerciseNotes?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = Ex.type.bodySmall.copy(fontStyle = FontStyle.Italic), color = c.textMuted)
-            }
-            if (!lastTime.isNullOrEmpty()) {
-                val match = lastTime.getOrNull(info.number - 1) ?: lastTime.last()
-                MutedText("Last time: " + WorkoutLogic.summary(info.row.exerciseType, match, settings.gymWeightUnit, settings.distanceUnit))
+                Text(
+                    it,
+                    style = Ex.type.bodySmall.copy(fontStyle = FontStyle.Italic),
+                    color = c.textMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
         Box {
@@ -351,6 +375,16 @@ private fun StepHeader(info: SetInfo, lastTime: List<WorkoutSet>?, settings: App
                     DropdownMenuItem(text = { Text("Swap exercise") }, onClick = { open = false; onMenu(info, MenuAction.Swap) })
                 }
                 DropdownMenuItem(text = { Text("Edit name, note or pace") }, onClick = { open = false; onMenu(info, MenuAction.Edit) })
+                if (hasPrevious) {
+                    DropdownMenuItem(
+                        text = { Text("Delete previous set", color = c.danger) },
+                        onClick = { open = false; onMenu(info, MenuAction.DeletePrevious) },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Delete this set", color = c.danger) },
+                    onClick = { open = false; onMenu(info, MenuAction.DeleteSet) },
+                )
             }
         }
     }
@@ -375,9 +409,10 @@ private fun SetStep(
     val c = Ex.colors
     val type = info.row.exerciseType
     val canSwap = ui.setsFor(info.row.entry.id).none { it.isDone }
+    val setLabel = "Set ${info.number} of ${info.of}"
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-        StepHeader(info, lastTime[info.row.entry.exerciseId], settings, onMenu, canSwap)
+        StepHeader(info, onMenu, canSwap, hasPrevious = ui.setsFor(info.row.entry.id).any { it.isDone })
         Spacer(Modifier.height(10.dp))
 
         // While resting, this is already the next set, so its weight can be set ready.
@@ -406,6 +441,7 @@ private fun SetStep(
             }
             when {
                 resting && rest != null -> BigTimer(
+                    topLabel = setLabel,
                     time = Units.formatDuration(ceil(TimerMath.remainingMs(rest, now) / 1000.0).toInt()),
                     label = if (rest.running) "REST" else "PAUSED",
                     fraction = TimerMath.fractionLeft(rest, now),
@@ -416,6 +452,7 @@ private fun SetStep(
                 !running -> {
                     val isTime = type == ExerciseType.TIME
                     BigTimer(
+                    topLabel = setLabel,
                         time = Units.formatDuration(if (isTime) info.set.durationSec ?: 0 else 0),
                         label = "START",
                         fraction = if (isTime) 1f else 0f,
@@ -424,6 +461,7 @@ private fun SetStep(
                     )
                 }
                 countIn > 0 -> BigTimer(
+                    topLabel = setLabel,
                     time = "$countIn",
                     label = "GET READY",
                     fraction = if (cd != null) 1f else 0f,
@@ -434,6 +472,7 @@ private fun SetStep(
                 sw != null -> {
                     val ms = TimerMath.elapsedMs(sw, now)
                     BigTimer(
+                    topLabel = setLabel,
                         time = Units.formatDuration((ms / 1000).toInt()),
                         label = "STOP",
                         fraction = (ms % 60_000L) / 60_000f,
@@ -442,6 +481,7 @@ private fun SetStep(
                     )
                 }
                 cd != null -> BigTimer(
+                    topLabel = setLabel,
                     time = Units.formatDuration(ceil(TimerMath.remainingMs(cd, now) / 1000.0).toInt()),
                     label = "STOP",
                     fraction = TimerMath.fractionLeft(cd, now),
@@ -548,7 +588,7 @@ private fun AskStep(
     LaunchedEffect(tooFast) { if (tooFast) Haptics.press(view) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-        StepHeader(info, null, settings, onMenu, canSwap = false)
+        StepHeader(info, onMenu, canSwap = false, hasPrevious = false, showCounter = true)
         Spacer(Modifier.height(12.dp))
         ExCard(title = if (distance) "How far?" else "How many reps?") {
             FieldStepper(set, if (distance) SetField.DISTANCE else SetField.REPS, settings, vm) { id, f ->
@@ -591,6 +631,12 @@ private fun AskStep(
         }
         Spacer(Modifier.weight(1f))
         ExButton(
+            "Discard this time",
+            onClick = { vm.discardTiming(set.id) },
+            kind = ButtonKind.Quiet,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ExButton(
             "Save set",
             icon = Icons.Filled.Check,
             haptic = Haptics::confirm,
@@ -618,6 +664,7 @@ private fun BigTimer(
     pulse: Boolean,
     onTap: (() -> Unit)?,
     hint: String? = null,
+    topLabel: String? = null,
 ) {
     val c = Ex.colors
     val view = LocalView.current
@@ -663,6 +710,7 @@ private fun BigTimer(
                 drawArc(c.accent, -90f, 360f * fraction, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (topLabel != null) Text(topLabel, style = Ex.type.label.copy(fontSize = 18.sp), color = c.textMuted)
                 Text(time, style = Ex.type.number.copy(fontSize = (d.value * 0.2f).sp, lineHeight = (d.value * 0.22f).sp), color = c.text)
                 Text(label, style = Ex.type.label.copy(fontSize = 20.sp, letterSpacing = 0.2.em), color = c.accent)
                 if (hint != null) Text(hint, style = Ex.type.bodySmall, color = c.textMuted)

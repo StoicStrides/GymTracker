@@ -228,6 +228,28 @@ class GymRepository(
         s
     }
 
+    /** Moves a set to a new place among its exercise's sets. */
+    suspend fun moveSet(setId: Long, toIndex: Int) = db.withTransaction {
+        val s = dao.set(setId) ?: return@withTransaction
+        val list = dao.setsFor(s.workoutExerciseId).toMutableList()
+        val from = list.indexOfFirst { it.id == setId }
+        if (from < 0) return@withTransaction
+        val moved = list.removeAt(from)
+        list.add(toIndex.coerceIn(0, list.size), moved)
+        list.forEachIndexed { i, x -> if (x.position != i) dao.updateSet(x.copy(position = i)) }
+    }
+
+    /** Moves an exercise to a new place in its workout. */
+    suspend fun moveWorkoutExercise(workoutExerciseId: Long, toIndex: Int) = db.withTransaction {
+        val we = dao.workoutExercise(workoutExerciseId) ?: return@withTransaction
+        val list = dao.workoutExercises(we.workoutId).toMutableList()
+        val from = list.indexOfFirst { it.id == workoutExerciseId }
+        if (from < 0) return@withTransaction
+        val moved = list.removeAt(from)
+        list.add(toIndex.coerceIn(0, list.size), moved)
+        list.forEachIndexed { i, x -> if (x.position != i) dao.updateWorkoutExercise(x.copy(position = i)) }
+    }
+
     /** Puts a deleted set back exactly as it was (undo). */
     suspend fun restoreSet(set: WorkoutSet) {
         if (dao.workoutExercise(set.workoutExerciseId) != null && dao.set(set.id) == null) dao.insertSet(set)
