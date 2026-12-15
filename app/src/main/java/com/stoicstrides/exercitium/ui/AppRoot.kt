@@ -146,6 +146,8 @@ fun AppRoot(
     settings: AppSettings,
     openWorkoutRequest: Long? = null,
     onOpenWorkoutHandled: () -> Unit = {},
+    lockedWorkoutId: Long? = null,
+    onLeaveLocked: () -> Unit = {},
 ) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
@@ -204,13 +206,17 @@ fun AppRoot(
         }
     }
 
-    BackHandler(enabled = stack.size > 1) { pop() }
+    BackHandler(enabled = lockedWorkoutId != null) { onLeaveLocked() }
+    BackHandler(enabled = lockedWorkoutId == null && stack.size > 1) { pop() }
     BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
 
     CompositionLocalProvider(LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
         Box(Modifier.fillMaxSize().screenBackground()) {
             val holder = rememberSaveableStateHolder()
-            AnimatedContent(
+            // Over the lock screen, only the workout in progress is shown: nothing else in the app.
+            if (lockedWorkoutId != null) {
+                WorkoutScreen(workoutId = lockedWorkoutId, settings = settings, gymVm = gymVm, onClose = onLeaveLocked)
+            } else AnimatedContent(
                 targetState = stack.size to stack.last(),
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
@@ -287,6 +293,8 @@ fun AppRoot(
                     }
                 }
             }
+
+            CelebrationHost(settings)
 
             // On the tabs, snackbars sit above the tab bar. On full pages they sit at the top,
             // so they never cover the Tick button.
@@ -493,5 +501,38 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
             color = if (selected) c.text else c.textMuted,
         )
         Spacer(Modifier.width(0.dp))
+    }
+}
+
+/** Shows personal-best and routine-complete celebrations, in the style chosen for the current theme. */
+@Composable
+private fun CelebrationHost(settings: AppSettings) {
+    val context = LocalContext.current
+    val celebrations = remember { (context.applicationContext as com.stoicstrides.exercitium.ExercitiumApp).container.timers.celebrations }
+    var showing by remember { mutableStateOf<com.stoicstrides.exercitium.timers.Celebration?>(null) }
+    LaunchedEffect(celebrations) { celebrations.events.collect { showing = it } }
+    showing?.let { cel ->
+        androidx.compose.runtime.key(cel) {
+            when (cel) {
+                is com.stoicstrides.exercitium.timers.Celebration.Record -> com.stoicstrides.exercitium.ui.components.CelebrationOverlay(
+                    style = settings.pbStyle(),
+                    title = "New personal best!",
+                    detail = cel.exercise.name + " \u00b7 " + com.stoicstrides.exercitium.domain.WorkoutLogic.summary(
+                        cel.exercise.type, cel.set.copy(durationSec = null), settings.gymWeightUnit, settings.distanceUnit,
+                    ),
+                    onDone = { showing = null },
+                )
+                is com.stoicstrides.exercitium.timers.Celebration.Finished -> com.stoicstrides.exercitium.ui.components.CelebrationOverlay(
+                    style = settings.finishStyle(),
+                    title = "Routine complete!",
+                    detail = listOfNotNull(
+                        cel.routineName,
+                        "${cel.sets} ${if (cel.sets == 1) "set" else "sets"}",
+                        "${cel.minutes} min",
+                    ).joinToString(" \u00b7 "),
+                    onDone = { showing = null },
+                )
+            }
+        }
     }
 }

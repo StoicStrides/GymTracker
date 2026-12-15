@@ -48,6 +48,11 @@ class SettingsRepository(context: Context) {
         val countIn = intPreferencesKey("count_in")
         val stopOffset = intPreferencesKey("stop_offset")
         val autoNextSet = booleanPreferencesKey("auto_next_set")
+        val pbAcademia = stringPreferencesKey("pb_style_academia")
+        val pbCandy = stringPreferencesKey("pb_style_candy")
+        val finishAcademia = stringPreferencesKey("finish_style_academia")
+        val finishCandy = stringPreferencesKey("finish_style_candy")
+        val showOnLock = booleanPreferencesKey("show_on_lock_screen")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -87,6 +92,11 @@ class SettingsRepository(context: Context) {
             countInSeconds = this[Keys.countIn] ?: d.countInSeconds,
             stopOffsetSeconds = this[Keys.stopOffset] ?: d.stopOffsetSeconds,
             autoNextSet = this[Keys.autoNextSet] ?: d.autoNextSet,
+            pbStyleAcademia = this[Keys.pbAcademia].toEnum(d.pbStyleAcademia),
+            pbStyleCandy = this[Keys.pbCandy].toEnum(d.pbStyleCandy),
+            finishStyleAcademia = this[Keys.finishAcademia].toEnum(d.finishStyleAcademia),
+            finishStyleCandy = this[Keys.finishCandy].toEnum(d.finishStyleCandy),
+            showOnLockScreen = this[Keys.showOnLock] ?: d.showOnLockScreen,
         )
     }
 
@@ -111,6 +121,11 @@ class SettingsRepository(context: Context) {
         this[Keys.countIn] = s.countInSeconds
         this[Keys.stopOffset] = s.stopOffsetSeconds
         this[Keys.autoNextSet] = s.autoNextSet
+        this[Keys.pbAcademia] = s.pbStyleAcademia.name
+        this[Keys.pbCandy] = s.pbStyleCandy.name
+        this[Keys.finishAcademia] = s.finishStyleAcademia.name
+        this[Keys.finishCandy] = s.finishStyleCandy.name
+        this[Keys.showOnLock] = s.showOnLockScreen
     }
 }
 

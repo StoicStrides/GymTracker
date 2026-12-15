@@ -27,6 +27,9 @@ fun ExerciseType.label(): String = when (this) {
 
 object WorkoutLogic {
 
+    fun isRecord(exercise: com.stoicstrides.exercitium.data.db.Exercise, set: WorkoutSet, history: List<WorkoutSet>): Boolean =
+        Stats.isNewRecord(exercise.type, exercise.lowerIsBetter, set, history)
+
     /** Starting values when an exercise has no history yet. */
     fun defaultSet(type: ExerciseType, defaultWeightKg: Double): WorkoutSet = when (type) {
         ExerciseType.WEIGHT_REPS -> WorkoutSet(weightKg = defaultWeightKg, reps = 8)

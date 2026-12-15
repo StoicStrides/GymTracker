@@ -227,6 +227,7 @@ class WorkoutViewModel(
         val ui = ui()
         viewModelScope.launch {
             repo.setDone(setId, true)
+            repo.newRecord(setId)?.let { (exercise, set) -> timers.celebrations.record(exercise, set) }
             if (ui != null && ui.active) {
                 val after = ui.sets.map { if (it.id == setId) it.copy(completedAt = 1L) else it }
                 val next = WorkoutLogic.nextSetToDo(ui.exercises.map { it.entry }, after, setId)
@@ -243,7 +244,7 @@ class WorkoutViewModel(
 
     /** The one step the focused screen shows. Null while loading. */
     val focus: StateFlow<FocusStep?> = combine(state, timers.state, currentExercise, askingSet) { st, t, cur, ask ->
-        (st as? WorkoutState.Ready)?.ui?.let { FocusLogic.step(it.exercises, it.sets, t, cur, ask) }
+        (st as? WorkoutState.Ready)?.ui?.let { FocusLogic.step(it.exercises, it.sets, t, cur, ask ?: t.askSetId) }
     }.stateIn(viewModelScope, sharing, null)
 
     /** Picks the exercise to do next. A finished exercise gets one more set. */
@@ -307,12 +308,14 @@ class WorkoutViewModel(
     /** Saves the reps (or distance) answer, ticks the set and starts the rest. */
     fun saveSet(setId: Long, settings: AppSettings) {
         askingSet.value = null
+        timers.clearAsk()
         tick(setId, settings)
     }
 
     /** Throws away an accidental timing: the set goes back to its START screen. */
     fun discardTiming(setId: Long) {
         askingSet.value = null
+        timers.clearAsk()
         viewModelScope.launch { repo.editSet(setId) { it.copy(durationSec = null) } }
     }
 
@@ -401,9 +404,9 @@ class WorkoutViewModel(
         }
     }
 
-    fun setSkipped(workoutExerciseId: Long, skipped: Boolean) {
+    fun setSkipped(workoutExerciseId: Long, skipped: Boolean, reason: String? = null) {
         viewModelScope.launch {
-            repo.setSkipped(workoutExerciseId, skipped)
+            repo.setSkipped(workoutExerciseId, skipped, reason)
             chosenSetId.value = null
         }
     }
@@ -413,8 +416,13 @@ class WorkoutViewModel(
     }
 
     fun finish(onDone: () -> Unit) {
+        val ui = ui()
         viewModelScope.launch {
             repo.finishWorkout(workoutId)
+            if (ui != null) {
+                val minutes = ((System.currentTimeMillis() - ui.workout.startedAt) / 60_000).coerceAtLeast(0)
+                timers.celebrations.finished(ui.workout.routineName, ui.sets.count { it.isDone }, minutes)
+            }
             onDone()
         }
     }

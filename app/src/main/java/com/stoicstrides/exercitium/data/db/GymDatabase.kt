@@ -13,15 +13,16 @@ import androidx.room.RoomDatabase
  *  3: goals (stage 4).
  *  4: body_measures, body_entries, body_values (stage 5).
  *  5: exercises.lowerIsBetter (assisted exercises).
+ *  6: workout_exercises.skipReason.
  */
 @Database(
     entities = [
         Exercise::class, Routine::class, RoutineExercise::class, Workout::class, WorkoutExercise::class,
         WorkoutSet::class, Goal::class, BodyMeasure::class, BodyEntry::class, BodyValue::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao

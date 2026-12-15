@@ -178,8 +178,7 @@ fun FocusWorkout(
                         }
                         MenuAction.Skip -> {
                             vm.cancelSetTiming(info)
-                            vm.setSkipped(info.row.entry.id, true)
-                            vm.pickAnotherExercise()
+                            dialog = WorkoutDialog.Skip(info.row.entry.id, thenPick = true)
                         }
                         MenuAction.Swap -> dialog = WorkoutDialog.Swap(info.row.entry.id)
                         MenuAction.Edit -> dialog = WorkoutDialog.EditExercise(info.row.entry.exerciseId)
@@ -315,7 +314,7 @@ private fun ExerciseChoice(row: WorkoutExerciseRow, sets: List<WorkoutSet>, onCl
             Text(row.exerciseName, style = Ex.type.title, color = c.text)
             MutedText(
                 when {
-                    skipped -> "Skipped · tap to do it after all"
+                    skipped -> "Skipped" + (row.entry.skipReason?.let { " ($it)" } ?: "") + " · tap to do it after all"
                     complete -> "$done of ${sets.size} sets · tap for one more"
                     else -> "$done of ${sets.size} sets"
                 },

@@ -28,6 +28,17 @@ class MainActivity : ComponentActivity() {
     /** True when the phone's "Remove animations" accessibility setting is on. */
     private var reducedMotion by mutableStateOf(false)
 
+    /** Whether the phone is locked, for showing only the workout over the lock screen. */
+    private var keyguardLocked by mutableStateOf(false)
+    private val keyguardReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            keyguardLocked = isLocked()
+        }
+    }
+
+    private fun isLocked(): Boolean =
+        getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
     /** Set when a timer notification asks to open a workout. */
     private var openWorkoutRequest by mutableStateOf<Long?>(null)
 
@@ -36,6 +47,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         reducedMotion = readReducedMotion()
         if (savedInstanceState == null) openWorkoutRequest = intent.workoutExtra()
+        keyguardLocked = isLocked()
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            keyguardReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        val container = (application as ExercitiumApp).container
 
         setContent {
             val vm: MainViewModel = viewModel(factory = MainViewModel.Factory)
@@ -66,7 +89,14 @@ class MainActivity : ComponentActivity() {
                     reducedMotion = reducedMotion,
                     pattern = settings.candyPattern,
                 ) {
+                    // During a workout (if allowed in Settings) the app can show over the lock screen,
+                    // and then shows only that workout.
+                    val active by container.gym.dao.observeActiveWorkout().collectAsStateWithLifecycle(null)
+                    val showOnLock = settings.showOnLockScreen && active != null
+                    androidx.compose.runtime.LaunchedEffect(showOnLock) { setShowWhenLocked(showOnLock) }
                     AppRoot(
+                        lockedWorkoutId = if (keyguardLocked && showOnLock) active?.id else null,
+                        onLeaveLocked = { moveTaskToBack(true) },
                         vm = vm,
                         settings = settings,
                         openWorkoutRequest = openWorkoutRequest,
@@ -93,8 +123,14 @@ class MainActivity : ComponentActivity() {
         currentFamily?.let { LauncherIcon.apply(this, it) }
     }
 
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(keyguardReceiver) }
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        keyguardLocked = isLocked()
         reducedMotion = readReducedMotion()
     }
 

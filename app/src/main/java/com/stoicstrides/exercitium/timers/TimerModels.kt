@@ -40,6 +40,8 @@ data class Stopwatch(
 data class TimerState(
     val countdown: Countdown? = null,
     val stopwatch: Stopwatch? = null,
+    /** A set stopped from the notification, waiting for its reps in the app. */
+    val askSetId: Long? = null,
 )
 
 object TimerMath {

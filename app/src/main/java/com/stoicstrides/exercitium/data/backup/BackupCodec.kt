@@ -64,8 +64,9 @@ object BackupCodec {
      * 2: adds exercises, routines, workouts and sets (stage 2).
      * 3: adds goals (stage 4).
      * 4: adds body measures, entries and values (stage 5).
+     * 5: adds skip reasons.
      */
-    const val CURRENT_FORMAT = 4
+    const val CURRENT_FORMAT = 5
 
     private val json = Json {
         ignoreUnknownKeys = true

@@ -171,9 +171,23 @@ class GymRepository(
         true
     }
 
-    suspend fun setSkipped(workoutExerciseId: Long, skipped: Boolean) {
+    suspend fun setSkipped(workoutExerciseId: Long, skipped: Boolean, reason: String? = null) {
         val we = dao.workoutExercise(workoutExerciseId) ?: return
-        dao.updateWorkoutExercise(we.copy(status = if (skipped) ExerciseStatus.SKIPPED else ExerciseStatus.ACTIVE))
+        dao.updateWorkoutExercise(
+            we.copy(
+                status = if (skipped) ExerciseStatus.SKIPPED else ExerciseStatus.ACTIVE,
+                skipReason = if (skipped) reason?.trim()?.ifBlank { null } else null,
+            ),
+        )
+    }
+
+    /** The just-ticked set's record, if it beat every earlier set of its exercise. */
+    suspend fun newRecord(setId: Long): Pair<Exercise, WorkoutSet>? {
+        val set = dao.set(setId)?.takeIf { it.isDone } ?: return null
+        val we = dao.workoutExercise(set.workoutExerciseId) ?: return null
+        val exercise = dao.exercise(we.exerciseId) ?: return null
+        val history = dao.exerciseHistory(exercise.id).map { it.set }
+        return if (WorkoutLogic.isRecord(exercise, set, history)) exercise to set else null
     }
 
     /** Removes an exercise from this workout. Not allowed once a set is ticked. */

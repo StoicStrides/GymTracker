@@ -202,6 +202,14 @@ interface GymDao {
     )
     suspend fun openSetsFor(exerciseId: Long): List<WorkoutSet>
 
+    @Query(
+        """SELECT s.*, w.epochDay AS epochDay, w.id AS workoutId
+           FROM sets s JOIN workout_exercises we ON we.id = s.workoutExerciseId
+           JOIN workouts w ON w.id = we.workoutId
+           WHERE we.exerciseId = :exerciseId AND s.completedAt IS NOT NULL""",
+    )
+    suspend fun exerciseHistory(exerciseId: Long): List<ExerciseSetRow>
+
     // ---- History, personal bests and graphs ----
 
     /** Every ticked set of an exercise, with its day. Personal bests are worked out from these. */

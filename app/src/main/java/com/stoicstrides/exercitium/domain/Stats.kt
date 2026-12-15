@@ -137,6 +137,31 @@ object Stats {
         }
     }
 
+    /**
+     * True when [set] beats every earlier ticked set of the exercise in [history]: heavier
+     * (lighter for assisted ones), more reps, longer, or a faster pace or further distance.
+     * A first-ever set is not a record: there is nothing to beat.
+     */
+    fun isNewRecord(type: ExerciseType, inverted: Boolean, set: WorkoutSet, history: List<WorkoutSet>): Boolean {
+        val others = history.filter { it.id != set.id }
+        if (others.isEmpty()) return false
+        return when (type) {
+            ExerciseType.WEIGHT_REPS -> {
+                val w = set.weightKg ?: return false
+                val prev = others.mapNotNull { it.weightKg }.filter { it > 0 }
+                prev.isNotEmpty() && w > 0 && if (inverted) w < prev.min() else w > prev.max()
+            }
+            ExerciseType.REPS -> (set.reps ?: 0) > (others.mapNotNull { it.reps }.maxOrNull() ?: Int.MAX_VALUE)
+            ExerciseType.TIME -> (set.durationSec ?: 0) > (others.mapNotNull { it.durationSec }.maxOrNull() ?: Int.MAX_VALUE)
+            ExerciseType.DISTANCE_TIME -> {
+                val pace = runPace(set)
+                val bestPace = others.mapNotNull { runPace(it) }.minOrNull()
+                val far = (set.distanceM ?: 0.0) > (others.mapNotNull { it.distanceM }.maxOrNull() ?: Double.MAX_VALUE)
+                far || (pace != null && bestPace != null && pace < bestPace)
+            }
+        }
+    }
+
     // ---- Display ----
 
     fun format(kind: ValueKind, value: Double, gym: GymWeightUnit, distance: DistanceUnit): String = when (kind) {

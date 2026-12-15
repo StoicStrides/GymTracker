@@ -94,7 +94,24 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version5To6AddsSkipReason() {
+        helper.createDatabase(DB6, 5).apply {
+            execSQL("INSERT INTO exercises (id, name, type, notes, archived, createdAt, targetSecPerRep, lowerIsBetter) VALUES (1, 'Row', 'WEIGHT_REPS', NULL, 0, 5, NULL, 0)")
+            execSQL("INSERT INTO workouts (id, routineId, routineName, epochDay, startedAt, endedAt) VALUES (1, NULL, 'Back', 20000, 1, 2)")
+            execSQL("INSERT INTO workout_exercises (id, workoutId, exerciseId, position, status, swappedFromExerciseId) VALUES (1, 1, 1, 0, 'SKIPPED', NULL)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB6, 6, true)
+        db.query("SELECT status, skipReason FROM workout_exercises").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("SKIPPED", it.getString(0))
+            assertTrue(it.isNull(1))
+        }
+    }
+
     private companion object {
+        const val DB6 = "migration-test-6.db"
         const val DB5 = "migration-test-5.db"
         const val DB4 = "migration-test-4.db"
         const val DB3 = "migration-test-3.db"

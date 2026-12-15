@@ -91,6 +91,8 @@ data class WorkoutExercise(
     val position: Int = 0,
     val status: ExerciseStatus = ExerciseStatus.ACTIVE,
     val swappedFromExerciseId: Long? = null,
+    /** Why it was skipped, if a reason was given. */
+    val skipReason: String? = null,
 )
 
 /** A set. Not yet ticked while [completedAt] is null. */

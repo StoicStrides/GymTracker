@@ -120,4 +120,17 @@ class StatsTest {
         assertEquals(listOf(40.0, 32.0, 36.0), series.map { it.value })
         assertEquals(20.0, Stats.progressPercent(series, Metric.HEAVIEST, inverted = true)[1].value, 1e-9)
     }
+
+    @Test
+    fun newRecordsOnlyWhenBeatingSomething() {
+        fun s(id: Long, w: Double? = null, r: Int? = null, sec: Int? = null, m: Double? = null) =
+            WorkoutSet(id = id, weightKg = w, reps = r, durationSec = sec, distanceM = m, completedAt = 1)
+        val now = s(9, w = 42.0, r = 8)
+        assertTrue(Stats.isNewRecord(ExerciseType.WEIGHT_REPS, false, now, listOf(s(1, 40.0, 10), now)))
+        assertTrue("first ever is not a record", !Stats.isNewRecord(ExerciseType.WEIGHT_REPS, false, now, listOf(now)))
+        assertTrue("equal is not a record", !Stats.isNewRecord(ExerciseType.WEIGHT_REPS, false, now, listOf(s(1, 42.0, 12))))
+        assertTrue("assisted: lighter is a record", Stats.isNewRecord(ExerciseType.WEIGHT_REPS, true, s(9, 30.0, 8), listOf(s(1, 32.0, 8))))
+        assertTrue(Stats.isNewRecord(ExerciseType.TIME, false, s(9, sec = 70), listOf(s(1, sec = 60))))
+        assertTrue("faster pace", Stats.isNewRecord(ExerciseType.DISTANCE_TIME, false, s(9, sec = 1400, m = 5000.0), listOf(s(1, sec = 1500, m = 5000.0))))
+    }
 }

@@ -107,6 +107,7 @@ internal sealed interface WorkoutDialog {
     data object Finish : WorkoutDialog
     data object Delete : WorkoutDialog
     data object Timers : WorkoutDialog
+    data class Skip(val workoutExerciseId: Long, val thenPick: Boolean) : WorkoutDialog
 }
 
 @Composable
@@ -285,7 +286,9 @@ private fun WorkoutContent(
                     onDeleteSet = deleteSet,
                     onAddSet = { vm.addSet(row.entry.id, settings.gymWeightUnit) },
                     onSwap = { dialog = WorkoutDialog.Swap(row.entry.id) },
-                    onSkip = { skipped -> vm.setSkipped(row.entry.id, skipped) },
+                    onSkip = { skipped ->
+                        if (skipped) dialog = WorkoutDialog.Skip(row.entry.id, thenPick = false) else vm.setSkipped(row.entry.id, false)
+                    },
                     onEditExercise = { dialog = WorkoutDialog.EditExercise(row.entry.exerciseId) },
                     onRemove = { vm.removeExercise(row.entry.id) },
                 )
@@ -427,6 +430,14 @@ internal fun WorkoutDialogHost(
                 )
             }
         }
+        is WorkoutDialog.Skip -> SkipReasonDialog(
+            onDismiss = { setDialog(null) },
+            onSkip = { reason ->
+                setDialog(null)
+                vm.setSkipped(d.workoutExerciseId, true, reason)
+                if (d.thenPick) vm.pickAnotherExercise()
+            },
+        )
         WorkoutDialog.Timers -> TimersSheet(
             settings = settings,
             onChange = gymVm::updateSettings,
@@ -534,7 +545,7 @@ private fun ExerciseBlock(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).then(headerModifier)) {
                 Text(row.exerciseName, style = Ex.type.title, color = c.text)
-                if (skipped) MutedText("Skipped")
+                if (skipped) MutedText("Skipped" + (row.entry.skipReason?.let { " \u00b7 $it" } ?: ""))
                 row.exerciseNotes?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = Ex.type.bodySmall.copy(fontStyle = FontStyle.Italic), color = c.textMuted)
                 }
@@ -913,4 +924,59 @@ internal fun ValueEntry(
             onConfirm = { onValue(it.toDouble()) },
         )
     }
+}
+
+private val SKIP_REASONS = listOf("Machine busy", "Pain or injury", "Short on time", "Too tired")
+
+/** Optional reason for skipping: a quick choice, or your own words. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun SkipReasonDialog(onDismiss: () -> Unit, onSkip: (String?) -> Unit) {
+    val c = Ex.colors
+    var choice by remember { mutableStateOf<String?>(null) }
+    var own by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surfaceRaised,
+        title = { Text("Why skip it?", style = Ex.type.title, color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MutedText("Optional. It's kept with this workout.")
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SKIP_REASONS.forEach { r ->
+                        ExButton(
+                            r,
+                            onClick = {
+                                choice = if (choice == r) null else r
+                                own = ""
+                            },
+                            kind = if (choice == r) ButtonKind.Primary else ButtonKind.Secondary,
+                            haptic = Haptics::tick,
+                        )
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = own,
+                    onValueChange = {
+                        own = it
+                        if (it.isNotBlank()) choice = null
+                    },
+                    label = { Text("Or your own reason") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onSkip(own.trim().ifBlank { null } ?: choice) }) {
+                Text("Skip", style = Ex.type.label)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", style = Ex.type.label) }
+        },
+    )
 }

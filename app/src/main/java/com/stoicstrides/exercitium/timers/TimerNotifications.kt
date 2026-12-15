@@ -61,40 +61,70 @@ class TimerNotifications(private val context: Context) {
 
     fun showCountdown(c: Countdown, now: Long) {
         if (!canNotify()) return
+        nm.notify(ID_COUNTDOWN, withPublicCopy { countdownBuilder(c, now) })
+    }
+
+    private fun countdownBuilder(c: Countdown, now: Long): NotificationCompat.Builder {
         val b = base(CH_RUNNING, c.workoutId)
             .setContentTitle(c.label)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .addAction(0, if (c.running) "Pause" else "Resume", broadcast(TimerReceiver.ACTION_PAUSE_RESUME, 14))
             .addAction(0, "+15 s", broadcast(TimerReceiver.ACTION_ADD_15, 11))
             .addAction(0, if (c.kind == CountdownKind.REST) "Skip" else "Stop", broadcast(TimerReceiver.ACTION_STOP, 12))
         val end = c.endAt
         if (end != null) {
             b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(end).setShowWhen(true)
         } else {
-            b.setContentText("Paused · ${Units.formatDuration((TimerMath.remainingMs(c, now) / 1000).toInt())} left")
+            b.setContentText("Paused \u00b7 ${Units.formatDuration((TimerMath.remainingMs(c, now) / 1000).toInt())} left")
                 .setShowWhen(false)
         }
-        nm.notify(ID_COUNTDOWN, b.build())
+        return promoted(b)
     }
 
     fun showStopwatch(s: Stopwatch, now: Long) {
         if (!canNotify()) return
+        nm.notify(ID_STOPWATCH, withPublicCopy { stopwatchBuilder(s, now) })
+    }
+
+    private fun stopwatchBuilder(s: Stopwatch, now: Long): NotificationCompat.Builder {
         val b = base(CH_RUNNING, s.workoutId)
-            .setContentTitle("Stopwatch")
+            .setContentTitle(if (s.setId != null) "Set in progress" else "Stopwatch")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .addAction(0, "Cancel", broadcast(TimerReceiver.ACTION_CANCEL_STOPWATCH, 13))
+        if (s.setId != null) {
+            b.addAction(0, "Stop", broadcast(TimerReceiver.ACTION_STOP_SET, 15))
+        } else {
+            b.addAction(0, if (s.running) "Pause" else "Resume", broadcast(TimerReceiver.ACTION_STOPWATCH_PAUSE_RESUME, 16))
+        }
+        b.addAction(0, "Cancel", broadcast(TimerReceiver.ACTION_CANCEL_STOPWATCH, 13))
         if (s.running) {
             // During a count-in the chronometer starts below zero and counts up to the start.
             b.setUsesChronometer(true).setWhen((s.startedAt ?: now) - s.accumulatedMs).setShowWhen(true)
         } else {
-            b.setContentText("Paused · ${Units.formatDuration((TimerMath.elapsedMs(s, now) / 1000).toInt())}").setShowWhen(false)
+            b.setContentText("Paused \u00b7 ${Units.formatDuration((TimerMath.elapsedMs(s, now) / 1000).toInt())}").setShowWhen(false)
         }
-        nm.notify(ID_STOPWATCH, b.build())
+        return promoted(b)
+    }
+
+    /** Asks Android 16+ to show this as a Live Update (Samsung's Now Bar, the status bar chip). */
+    private fun promoted(b: NotificationCompat.Builder): NotificationCompat.Builder {
+        b.extras.putBoolean("android.requestPromotedOngoing", true)
+        return b
+    }
+
+    /**
+     * Attaches an identical public copy. When the lock screen hides notification content,
+     * Android shows the public copy, so the timer and its buttons stay visible there.
+     * It only ever contains timer details, never anything private.
+     */
+    private fun withPublicCopy(make: () -> NotificationCompat.Builder): android.app.Notification {
+        val public = make().build()
+        return make().setPublicVersion(public).build()
     }
 
     fun showDone(c: Countdown, sound: Boolean) {

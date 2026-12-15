@@ -9,6 +9,17 @@ enum class ThemeFamily { DARK_ACADEMIA, CANDY_PINK }
 
 enum class DarkModePref { SYSTEM, LIGHT, DARK }
 
+/** Celebration animations. Each belongs to one theme. */
+enum class CelebrationStyle(val label: String, val family: ThemeFamily) {
+    GILDED_SEAL("Gilded seal", ThemeFamily.DARK_ACADEMIA),
+    CONSTELLATION("Constellation", ThemeFamily.DARK_ACADEMIA),
+    INK_BLOOM("Ink bloom", ThemeFamily.DARK_ACADEMIA),
+    CONFETTI("Confetti", ThemeFamily.CANDY_PINK),
+    HEART_BURST("Heart burst", ThemeFamily.CANDY_PINK),
+    SPARKLES("Sparkles", ThemeFamily.CANDY_PINK),
+    BUBBLES("Bubbles", ThemeFamily.CANDY_PINK),
+}
+
 /** Candy pink's background print. */
 enum class CandyPattern(val label: String) {
     BOWS("Bows"), BUBBLES("Bubbles"), HEARTS("Hearts"), CLOUDS("Clouds"),
@@ -46,7 +57,17 @@ data class AppSettings(
     val stopOffsetSeconds: Int = 2,
     /** Start the next set's timer by itself when the rest ends. */
     val autoNextSet: Boolean = false,
-)
+    /** Chosen celebrations, kept per theme so switching theme keeps each one's choice. */
+    val pbStyleAcademia: CelebrationStyle = CelebrationStyle.GILDED_SEAL,
+    val pbStyleCandy: CelebrationStyle = CelebrationStyle.CONFETTI,
+    val finishStyleAcademia: CelebrationStyle = CelebrationStyle.CONSTELLATION,
+    val finishStyleCandy: CelebrationStyle = CelebrationStyle.HEART_BURST,
+    /** Show the workout screen over the lock screen during a workout. */
+    val showOnLockScreen: Boolean = true,
+) {
+    fun pbStyle(): CelebrationStyle = if (themeFamily == ThemeFamily.CANDY_PINK) pbStyleCandy else pbStyleAcademia
+    fun finishStyle(): CelebrationStyle = if (themeFamily == ThemeFamily.CANDY_PINK) finishStyleCandy else finishStyleAcademia
+}
 
 val MATRIX_STACK_KG = listOf(14.0, 18.0, 23.0, 25.0, 27.0, 32.0, 37.0, 39.0, 45.0, 52.0, 59.0)
 

@@ -25,6 +25,7 @@ class TimerController(
     private val gym: GymRepository,
     private val settings: SettingsRepository,
     private val clock: () -> Long = System::currentTimeMillis,
+    val celebrations: Celebrations = Celebrations(),
 ) {
     private val prefs = context.getSharedPreferences("timers", Context.MODE_PRIVATE)
     private val json = Json {
@@ -88,6 +89,16 @@ class TimerController(
 
     fun resumeCountdown() = updateCountdown { c, now -> TimerMath.resume(c, now) }
 
+    fun toggleCountdownPause() {
+        val c = _state.value.countdown ?: return
+        if (c.running) pauseCountdown() else resumeCountdown()
+    }
+
+    fun toggleStopwatchPause() {
+        val s = _state.value.stopwatch ?: return
+        if (s.running) pauseStopwatch() else resumeStopwatch()
+    }
+
     fun stopCountdown() {
         cancelAlarm()
         notifications.cancelCountdown()
@@ -123,6 +134,7 @@ class TimerController(
         val workoutId = c.workoutId
         if (c.kind == CountdownKind.SET && setId != null) {
             gym.setDone(setId, true)
+            gym.newRecord(setId)?.let { (exercise, set) -> celebrations.record(exercise, set) }
             val next = workoutId?.let { nextSet(it, setId) }
             if (s.autoRest && next != null) startRest(s.restSeconds, workoutId, next)
         } else if (c.kind == CountdownKind.REST && s.autoNextSet && setId != null && workoutId != null) {
@@ -182,6 +194,19 @@ class TimerController(
         val next = change(s, now)
         save(_state.value.copy(stopwatch = next))
         notifications.showStopwatch(next, now)
+    }
+
+    /** Stop pressed on the notification: save the time and leave the reps to be entered in the app. */
+    suspend fun stopSetFromNotification() {
+        val s = _state.value.stopwatch ?: return
+        val setId = s.setId
+        val offset = settings.current().stopOffsetSeconds
+        finishStopwatch(offset)
+        if (setId != null) save(_state.value.copy(askSetId = setId))
+    }
+
+    fun clearAsk() {
+        if (_state.value.askSetId != null) save(_state.value.copy(askSetId = null))
     }
 
     // ---- Alarm and storage ----
