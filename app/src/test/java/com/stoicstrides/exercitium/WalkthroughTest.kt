@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
@@ -91,6 +90,19 @@ class WalkthroughTest {
             run(50)
         }
         throw AssertionError("Not on screen: ${matcher.description}")
+    }
+
+    /** Scrolls down by hand until it's comfortably on screen. (performScrollTo waits for ever on a paused clock.) */
+    private fun reach(t: String): SemanticsNodeInteraction {
+        repeat(12) {
+            val nodes = rule.onAllNodes(hasText(t)).fetchSemanticsNodes()
+            val root = rule.onAllNodes(isRoot())[0]
+            val tall = root.fetchSemanticsNode().size.height
+            if (nodes.isNotEmpty() && nodes.last().boundsInRoot.let { it.height > 0 && it.bottom < tall * 0.86f }) return rule.onAllNodes(hasText(t))[nodes.size - 1]
+            root.performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.4f, durationMillis = 300) }
+            run(500)
+        }
+        throw AssertionError("Couldn't scroll to: $t")
     }
 
     private fun text(t: String, part: Boolean = false) = find(hasText(t, substring = part))
@@ -255,7 +267,7 @@ class WalkthroughTest {
         text("Routines").performClick()
         run(1200)
         picture("routines")
-        text("Chest press").performScrollTo().performClick()
+        reach("Chest press").performClick()
         run(1800)
         picture("exercise-graph")
     }
@@ -274,7 +286,7 @@ class WalkthroughTest {
             text("Body").performClick()
             run(1200)
             picture("body")
-            text("Add reading").performScrollTo().performClick()
+            reach("Add reading").performClick()
             run(1200)
             picture("body-entry")
             described("Body weight dial").performTouchInput { swipeLeft(durationMillis = 120) }
