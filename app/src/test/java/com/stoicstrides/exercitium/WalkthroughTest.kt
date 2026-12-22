@@ -28,6 +28,7 @@ import com.stoicstrides.exercitium.data.settings.DarkModePref
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import java.io.File
 import java.time.LocalDate
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -133,7 +134,31 @@ class WalkthroughTest {
         gym.startWorkout(routine, 14.0)
     }
 
+    /** Stops a walk that has got stuck, saying where, rather than holding up the whole build. */
+    private fun watchdog(): Thread {
+        val main = Thread.currentThread()
+        return thread(isDaemon = true, name = "watchdog") {
+            try {
+                Thread.sleep(LIMIT_MS)
+                val where = main.stackTrace
+                System.err.println("WATCHDOG stuck at:\n" + where.take(60).joinToString("\n") { "WATCHDOG   $it" })
+                Runtime.getRuntime().halt(9)
+            } catch (_: InterruptedException) {
+                // Finished in good time.
+            }
+        }
+    }
+
     private fun open(settings: AppSettings, block: (Long) -> Unit) {
+        val guard = watchdog()
+        try {
+            walk(settings, block)
+        } finally {
+            guard.interrupt()
+        }
+    }
+
+    private fun walk(settings: AppSettings, block: (Long) -> Unit) {
         val workout = seed(settings)
         rule.mainClock.autoAdvance = false
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -257,5 +282,9 @@ class WalkthroughTest {
             picture("body-dial-moved")
             rule.onAllNodes(isRoot())[0].performTouchInput { swipeUp() }
         }
+    }
+
+    private companion object {
+        const val LIMIT_MS = 180_000L
     }
 }

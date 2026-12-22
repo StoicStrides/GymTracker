@@ -141,4 +141,6 @@ tasks.withType<Test>().configureEach {
         events("failed")
         exceptionFormat = TestExceptionFormat.FULL
     }
+    // The walk-through test's note of where it got stuck, if it ever does.
+    addTestOutputListener { _, event -> if ("WATCHDOG" in event.message) logger.error(event.message.trimEnd()) }
 }
