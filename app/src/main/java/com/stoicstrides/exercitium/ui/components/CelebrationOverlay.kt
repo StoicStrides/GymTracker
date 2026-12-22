@@ -26,14 +26,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.stoicstrides.exercitium.data.settings.CelebrationStyle
 import com.stoicstrides.exercitium.ui.theme.Ex
-import com.stoicstrides.exercitium.ui.theme.Haptics
+import com.stoicstrides.exercitium.ui.theme.Buzz
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -49,11 +48,12 @@ private const val DURATION_MS = 2600
 @Composable
 fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, onDone: () -> Unit) {
     val c = Ex.colors
-    val view = LocalView.current
     val reduced = Ex.reducedMotion
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        Haptics.confirm(view)
+        Buzz.sequence(
+            (0 until 7).map { Buzz.Hit(it * 0.06f, 8 + it * 3, 0.35f + it * 0.07f) } + listOf(Buzz.Hit(0.5f, 110), Buzz.Hit(0.72f, 40, 0.6f)),
+        )
         t.animateTo(1f, tween(if (reduced) 1600 else DURATION_MS, easing = LinearEasing))
         onDone()
     }
@@ -106,6 +106,7 @@ private class Particles(style: CelebrationStyle) {
         CelebrationStyle.HEART_BURST -> 28
         CelebrationStyle.CONSTELLATION -> 14
         CelebrationStyle.INK_BLOOM -> 12
+        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF -> 0
     }
     val a = FloatArray(n) { rnd.nextFloat() }
     val b = FloatArray(n) { rnd.nextFloat() }
@@ -202,6 +203,8 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
                 }
             }
         }
+        // These two draw themselves (see ui/fx), and Off draws nothing.
+        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF -> Unit
         CelebrationStyle.INK_BLOOM -> for (i in 0 until p.n) {
             // Drops of ink spread out and soften, like ink in water.
             val ang = (i.toFloat() / p.n) * 2 * PI.toFloat() + p.a[i]

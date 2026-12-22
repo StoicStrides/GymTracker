@@ -241,16 +241,7 @@ fun ExercisePickerSheet(
             )
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 items(shown, key = { it.id }) { e ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onPick(e.id) }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                    ) {
-                        Text(e.name, style = Ex.type.body, color = c.text)
-                        MutedText(e.type.label())
-                    }
+                    ListRow(title = e.name, subtitle = e.type.label(), onClick = { onPick(e.id) }, modifier = Modifier.animateItem())
                 }
                 if (shown.isEmpty()) {
                     item { MutedText(if (exercises.isEmpty()) "No exercises yet." else "No matches.", Modifier.padding(8.dp)) }

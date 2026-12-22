@@ -29,7 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
+import com.stoicstrides.exercitium.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
@@ -74,16 +74,19 @@ import kotlinx.coroutines.delay
 
 /** Current time, refreshed every frame while something runs (once a second with reduced motion). */
 @Composable
-internal fun rememberNow(running: Boolean): Long {
+internal fun rememberNow(running: Boolean): Long = rememberNowState(running).value
+
+/** The same as a state, for reading while drawing or in a derived value without rebuilding the screen each frame. */
+@Composable
+internal fun rememberNowState(running: Boolean): androidx.compose.runtime.State<Long> {
     val reduced = Ex.reducedMotion
-    val now by produceState(System.currentTimeMillis(), running, reduced) {
+    return produceState(System.currentTimeMillis(), running, reduced) {
         value = System.currentTimeMillis()
         while (running) {
             if (reduced) delay(1_000) else withFrameMillis { }
             value = System.currentTimeMillis()
         }
     }
-    return now
 }
 
 /** Shown above the editor panel while a countdown or stopwatch exists. */

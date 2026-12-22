@@ -26,12 +26,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.stoicstrides.exercitium.ui.components.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

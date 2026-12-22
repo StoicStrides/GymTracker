@@ -115,7 +115,8 @@ interface GymDao {
 
     @Query(
         """SELECT we.*, e.name AS exerciseName, e.type AS exerciseType, e.notes AS exerciseNotes,
-                  e.targetSecPerRep AS exerciseTargetPace, e.lowerIsBetter AS exerciseInverted
+                  e.targetSecPerRep AS exerciseTargetPace, e.lowerIsBetter AS exerciseInverted,
+                  e.weightPicker AS exercisePicker
            FROM workout_exercises we JOIN exercises e ON e.id = we.exerciseId
            WHERE we.workoutId = :workoutId ORDER BY we.position""",
     )

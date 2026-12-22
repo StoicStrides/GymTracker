@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.stoicstrides.exercitium.domain.ChartPoint
 import com.stoicstrides.exercitium.ui.theme.Ex
 import com.stoicstrides.exercitium.ui.theme.Haptics
+import com.stoicstrides.exercitium.ui.theme.gold
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -56,10 +57,14 @@ fun LineChart(
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
     emptyText: String = "Nothing logged yet",
+    /** The point to mark in gold (such as your best), which clicks firmly as a finger passes it. */
+    best: Int? = null,
     leftPad: Dp = 64.dp,
 ) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
+    val feel = Ex.feel
+    val gold = c.gold(Ex.family)
     val view = LocalView.current
     val measurer = rememberTextMeasurer()
     val labelStyle = Ex.type.bodySmall.copy(color = c.textMuted, fontSize = 12.sp, lineHeight = 14.sp)
@@ -76,7 +81,8 @@ fun LineChart(
             progress.snapTo(1f)
         } else {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+            // Dark academia writes it out like a pen; Candy pink zips across.
+            progress.animateTo(1f, tween(if (feel.bouncy) 650 else 1050, easing = FastOutSlowInEasing))
         }
     }
     var selected by remember(points) { mutableStateOf<Int?>(null) }
@@ -117,15 +123,18 @@ fun LineChart(
                 detectTapGestures { o ->
                     val i = nearest(o.x, size.width.toFloat())
                     selected = if (selected == i) null else i
-                    Haptics.tick(view)
+                    if (i == best) Haptics.firm(view) else Haptics.tick(view)
                 }
             }
             .pointerInput(points) {
                 detectHorizontalDragGestures { change, _ ->
                     val i = nearest(change.position.x, size.width.toFloat())
                     if (i != selected) {
+                        // Even a fast finger feels the best one go by.
+                        val from = selected ?: i
+                        val passed = best != null && best in minOf(from, i)..maxOf(from, i) && best != from
                         selected = i
-                        Haptics.tick(view)
+                        if (passed) Haptics.firm(view) else Haptics.tick(view)
                     }
                 }
             },
@@ -177,11 +186,22 @@ fun LineChart(
             drawPath(partial, c.accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         points.indices.forEach { i ->
-            val shown = points.size == 1 || xFraction(i) <= progress.value + 0.001f
-            if (shown) {
-                drawCircle(c.surface, radius = 5.dp.toPx(), center = Offset(x(i), y(points[i].value)))
-                drawCircle(c.accent, radius = 3.5.dp.toPx(), center = Offset(x(i), y(points[i].value)))
+            // Each point pops up as the line reaches it.
+            val since = if (points.size == 1) progress.value else (progress.value - xFraction(i)) / 0.08f
+            if (since > 0f || progress.value >= 1f) {
+                val k = if (progress.value >= 1f) 1f else since.coerceIn(0f, 1f).let { if (feel.bouncy) it + 0.5f * kotlin.math.sin(it * Math.PI.toFloat()) else it }
+                val at = Offset(x(i), y(points[i].value))
+                val top = i == best
+                if (top) drawCircle(gold.copy(alpha = 0.3f), radius = 9.dp.toPx() * k, center = at)
+                drawCircle(c.surface, radius = 5.dp.toPx() * k, center = at)
+                drawCircle(if (top) gold else c.accent, radius = (if (top) 4.5f else 3.5f).dp.toPx() * k, center = at)
             }
+        }
+        // The nib, while it's still writing.
+        if (points.size > 1 && progress.value > 0f && progress.value < 1f) {
+            val nib = measure.getPosition(measure.length * progress.value)
+            drawCircle(c.accent.copy(alpha = 0.25f), radius = 9.dp.toPx(), center = nib)
+            drawCircle(c.accent, radius = 4.5.dp.toPx(), center = nib)
         }
 
         // Reading a point
@@ -191,7 +211,7 @@ fun LineChart(
             drawLine(c.textMuted, Offset(px, t), Offset(px, b), strokeWidth = 1.dp.toPx())
             drawCircle(c.accent, radius = 6.dp.toPx(), center = Offset(px, py))
             val tip = measurer.measure(
-                "${LocalDate.ofEpochDay(points[i].epochDay).format(fullDayFormat)} · ${format(points[i].value)}",
+                "${LocalDate.ofEpochDay(points[i].epochDay).format(fullDayFormat)} · ${format(points[i].value)}" + if (i == best) " · best" else "",
                 tipStyle,
                 maxLines = 1,
             )

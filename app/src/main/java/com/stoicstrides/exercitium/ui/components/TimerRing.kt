@@ -1,0 +1,283 @@
+package com.stoicstrides.exercitium.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import com.stoicstrides.exercitium.ui.theme.Buzz
+import com.stoicstrides.exercitium.ui.theme.Ex
+import com.stoicstrides.exercitium.ui.theme.gold
+import com.stoicstrides.exercitium.ui.theme.onGold
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+
+/** The rest on the ring: grab the rim to change it. A full turn is [turnSec]; [usualSec] is marked and clicks firmly. */
+class RingRest(val leftSec: () -> Float, val turnSec: Int, val usualSec: Int, val onSet: (Int) -> Unit)
+
+/**
+ * The big timer: tap the middle to start, stop or go early. The filled part springs between states, so
+ * it winds up for the count-in, snaps shut when a set stops and swings round to the rest.
+ */
+@Composable
+fun TimerRing(
+    time: String,
+    label: String,
+    fraction: () -> Float,
+    onTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    topLabel: String? = null,
+    hint: String? = null,
+    pulse: Boolean = false,
+    /** Makes the ring kick when it changes, such as each second of the count-in. */
+    beat: Any? = null,
+    beatSize: Float = 0.03f,
+    /** Sends a wave out from the ring when it changes. */
+    wave: Any? = null,
+    rest: RingRest? = null,
+) {
+    val c = Ex.colors
+    val family = Ex.family
+    val feel = Ex.feel
+    val reduced = Ex.reducedMotion
+    val interaction = remember { MutableInteractionSource() }
+    val press by rememberPressScale(interaction, 0.95f)
+    val breathing = rememberInfiniteTransition(label = "breathe")
+    val breathe by breathing.animateFloat(
+        initialValue = 1f,
+        targetValue = if (pulse && !reduced) 1.025f else 1f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+        label = "breatheScale",
+    )
+
+    // The rim while a finger is on it.
+    var turning by remember { mutableStateOf(false) }
+    var turned by remember { mutableFloatStateOf(0f) }
+    val restNow by rememberUpdatedState(rest)
+    val goal = { restNow?.let { r -> if (turning) turned / r.turnSec else r.leftSec() / r.turnSec } ?: fraction() }
+    val shown = follow(feel.ringStiffness, feel.ringDrag, hold = { turning }, target = goal)
+    val handle by animateFloatAsState(if (rest != null) 1f else 0f, if (reduced) snap() else feel.settle(), label = "handle")
+
+    val kick = remember { Animatable(1f) }
+    var lastBeat by remember { mutableStateOf(beat) }
+    LaunchedEffect(beat) {
+        if (beat != lastBeat && beat != null && !reduced) {
+            kick.animateTo(1f, if (feel.bouncy) keyframes {
+                durationMillis = 420
+                1f + beatSize * 1.4f at 90
+                1f - beatSize * 0.7f at 200
+                1f + beatSize * 0.3f at 310
+            } else keyframes {
+                durationMillis = 300
+                1f - beatSize at 90
+            })
+        }
+        lastBeat = beat
+    }
+    val ripple = remember { Animatable(1f) }
+    var lastWave by remember { mutableStateOf(wave) }
+    LaunchedEffect(wave) {
+        if (wave != lastWave && wave != null && !reduced) {
+            ripple.snapTo(0f)
+            ripple.animateTo(1f, tween(620, easing = LinearOutSlowInEasing))
+        }
+        lastWave = wave
+    }
+
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val d = min(maxWidth, maxHeight) * 0.94f
+        Box(
+            Modifier
+                .size(d)
+                .graphicsLayer {
+                    val s = press * breathe * kick.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .pointerInput(rest != null) {
+                    if (rest == null) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val mid = Offset(size.width / 2f, size.height / 2f)
+                        fun angle(o: Offset) = atan2(o.y - mid.y, o.x - mid.x) * 180f / PI.toFloat()
+                        val from = down.position - mid
+                        if (hypot(from.x, from.y) < size.width / 2f * 0.74f) return@awaitEachGesture
+                        val r = restNow ?: return@awaitEachGesture
+                        down.consume()
+                        turned = r.leftSec().coerceIn(5f, r.turnSec.toFloat())
+                        var stop = (turned / 5).roundToInt() * 5
+                        var a = angle(down.position)
+                        turning = true
+                        Buzz.press()
+                        val finished = drag(down.id) {
+                            it.consume()
+                            val now = angle(it.position)
+                            var delta = now - a
+                            if (delta > 180) delta -= 360
+                            if (delta < -180) delta += 360
+                            a = now
+                            turned = (turned + delta / 360f * r.turnSec).coerceIn(5f, r.turnSec.toFloat())
+                            val s = (turned / 5).roundToInt() * 5
+                            if (s != stop) {
+                                stop = s
+                                if (s == r.usualSec) Buzz.firm() else Buzz.tick()
+                            }
+                        }
+                        if (finished) restNow?.onSet?.invoke(stop)
+                        turning = false
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = (size.minDimension * 0.058f).coerceIn(9.dp.toPx(), 17.dp.toPx())
+                val inset = stroke / 2 + 2.dp.toPx()
+                val radius = size.minDimension / 2 - inset
+                val arc = Size(radius * 2, radius * 2)
+                if (ripple.value < 1f) {
+                    drawCircle(c.accent.copy(alpha = 0.8f * (1f - ripple.value)), radius * (0.96f + 0.6f * ripple.value), style = Stroke(5.dp.toPx() * (1f - ripple.value) + 1f))
+                }
+                drawCircle(c.surface, radius = radius - stroke / 2 - 1.dp.toPx())
+                drawCircle(c.accentSoft, radius = radius, style = Stroke(stroke))
+                val f = shown.floatValue.coerceIn(0f, 1f)
+                if (f > 0.002f) drawArc(c.accent, -90f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                restNow?.let { r ->
+                    // A mark for every minute, and a gold one at your usual rest.
+                    val outer = radius - stroke / 2 - 4.dp.toPx()
+                    for (m in 0 until r.turnSec / 60) rotate(m * 60f / r.turnSec * 360f) {
+                        drawLine(c.textMuted, Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 6.dp.toPx()), 2.5.dp.toPx(), StrokeCap.Round)
+                    }
+                    if (r.usualSec in 5 until r.turnSec) rotate(r.usualSec.toFloat() / r.turnSec * 360f) {
+                        drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+                if (handle > 0.01f) rotate(f * 360f) {
+                    val h = Offset(center.x, center.y - radius)
+                    val s = handle * (if (turning) 1.18f else 1f)
+                    val hr = (stroke * 1.05f).coerceAtLeast(14.dp.toPx()) * s
+                    drawCircle(c.gold(family), hr, h)
+                    listOf(-1f, 1f).forEach { k ->
+                        val x = h.x + k * hr * 0.22f
+                        drawLine(c.onGold(family), Offset(x, h.y - hr * 0.36f), Offset(x, h.y + hr * 0.36f), 2.dp.toPx() * s, StrokeCap.Round)
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(if (rest != null) d * 0.74f else d)
+                    .clip(CircleShape)
+                    .then(
+                        if (onTap != null) {
+                            Modifier.clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClickLabel = label.lowercase(), onClick = onTap)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    val seconds = if (turning) (turned / 5).roundToInt() * 5 else null
+                    if (topLabel != null) Text(topLabel, style = Ex.type.label.copy(fontSize = (d.value * 0.068f).coerceIn(12f, 18f).sp), color = c.textMuted)
+                    Text(
+                        seconds?.let(com.stoicstrides.exercitium.domain.units.Units::formatDuration) ?: time,
+                        style = Ex.type.number.copy(fontSize = (d.value * 0.21f).sp, lineHeight = (d.value * 0.23f).sp),
+                        color = c.text,
+                    )
+                    Text(label, style = Ex.type.label.copy(fontSize = (d.value * 0.076f).coerceIn(12f, 20f).sp, letterSpacing = 0.16.em), color = c.accent)
+                    if (hint != null) Text(if (turning) " " else hint, style = Ex.type.bodySmall.copy(fontSize = (d.value * 0.058f).coerceIn(11f, 15f).sp), color = c.textMuted, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Chases [target] on a spring, keeping its speed when the target moves, so a timer that changes every
+ * frame can still be sprung. Sleeps once it has caught up. While [hold] is true it stays exactly on target.
+ */
+@Composable
+fun follow(stiffness: Float, drag: Float, hold: () -> Boolean = { false }, target: () -> Float): FloatState {
+    val place = remember { mutableFloatStateOf(0f) }
+    val aim by rememberUpdatedState(target)
+    val held by rememberUpdatedState(hold)
+    val reduced = Ex.reducedMotion
+    LaunchedEffect(reduced, stiffness) {
+        var speed = 0f
+        var last = 0L
+        while (true) {
+            if (abs(aim() - place.floatValue) < 0.0004f && abs(speed) < 0.001f) {
+                speed = 0f
+                last = 0L
+                snapshotFlow { aim() }.first { abs(it - place.floatValue) >= 0.0004f }
+            }
+            withFrameNanos { now ->
+                val to = aim()
+                if (reduced || held()) {
+                    place.floatValue = to
+                    speed = 0f
+                } else {
+                    val dt = if (last == 0L) 0.008f else ((now - last) / 1e9f).coerceIn(0f, 0.034f)
+                    var at = place.floatValue
+                    repeat(4) {
+                        speed += ((to - at) * stiffness - speed * drag) * dt / 4
+                        at += speed * dt / 4
+                    }
+                    place.floatValue = at
+                }
+                last = now
+            }
+        }
+    }
+    return place
+}

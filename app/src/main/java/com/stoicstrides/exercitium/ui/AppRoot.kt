@@ -67,8 +67,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.data.settings.AppSettings
+import com.stoicstrides.exercitium.data.settings.CelebrationStyle
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.domain.units.GymWeightUnit
+import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.timers.Celebration
+import com.stoicstrides.exercitium.ui.components.CelebrationOverlay
 import com.stoicstrides.exercitium.ui.screens.BodyScreen
 import com.stoicstrides.exercitium.ui.screens.RoutinesScreen
 import com.stoicstrides.exercitium.ui.screens.SettingsScreen
@@ -89,6 +95,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -210,7 +217,8 @@ fun AppRoot(
     BackHandler(enabled = lockedWorkoutId == null && stack.size > 1) { pop() }
     BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
 
-    CompositionLocalProvider(LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
+    val fx = remember { com.stoicstrides.exercitium.ui.fx.Fx() }
+    CompositionLocalProvider(com.stoicstrides.exercitium.ui.fx.LocalFx provides fx, LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
         Box(Modifier.fillMaxSize().screenBackground()) {
             val holder = rememberSaveableStateHolder()
             // Over the lock screen, only the workout in progress is shown: nothing else in the app.
@@ -294,8 +302,6 @@ fun AppRoot(
                 }
             }
 
-            CelebrationHost(settings)
-
             // On the tabs, snackbars sit above the tab bar. On full pages they sit at the top,
             // so they never cover the Tick button.
             val onTabs = stack.last() == Route.Tabs
@@ -319,6 +325,9 @@ fun AppRoot(
                     actionColor = c.accentSoft,
                 )
             }
+
+            // Over everything, messages included; whatever was there is still there afterwards.
+            CelebrationHost(settings)
         }
     }
 
@@ -508,31 +517,83 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
 @Composable
 private fun CelebrationHost(settings: AppSettings) {
     val context = LocalContext.current
+    val snacks = LocalSnacks.current
+    val reduced = Ex.reducedMotion
     val celebrations = remember { (context.applicationContext as com.stoicstrides.exercitium.ExercitiumApp).container.timers.celebrations }
-    var showing by remember { mutableStateOf<com.stoicstrides.exercitium.timers.Celebration?>(null) }
-    LaunchedEffect(celebrations) { celebrations.events.collect { showing = it } }
-    showing?.let { cel ->
-        androidx.compose.runtime.key(cel) {
-            when (cel) {
-                is com.stoicstrides.exercitium.timers.Celebration.Record -> com.stoicstrides.exercitium.ui.components.CelebrationOverlay(
-                    style = settings.pbStyle(),
-                    title = "New personal best!",
-                    detail = cel.exercise.name + " \u00b7 " + com.stoicstrides.exercitium.domain.WorkoutLogic.summary(
-                        cel.exercise.type, cel.set.copy(durationSec = null), settings.gymWeightUnit, settings.distanceUnit,
+    val now by androidx.compose.runtime.rememberUpdatedState(settings)
+    var showing by remember { mutableStateOf<Celebration?>(null) }
+    LaunchedEffect(celebrations) {
+        celebrations.events.collect { cel ->
+            when {
+                cel is Celebration.Record && now.pbStyleNow() == CelebrationStyle.OFF -> {
+                    snacks.show("Personal best: ${cel.summary(now)}")
+                }
+                // The workout's own "saved" message says it all.
+                cel is Celebration.Finished && now.finishStyleNow() == CelebrationStyle.OFF -> Unit
+                else -> {
+                    // A moment for the set to land and flare first.
+                    if (cel is Celebration.Record && now.pbStyleNow() == CelebrationStyle.STACK_DROP) kotlinx.coroutines.delay(420)
+                    showing = cel
+                }
+            }
+        }
+    }
+    val cel = showing ?: return
+    val done = { showing = null }
+    androidx.compose.runtime.key(cel) {
+        when (cel) {
+            is Celebration.Record -> if (settings.pbStyleNow() == CelebrationStyle.STACK_DROP && !reduced) {
+                com.stoicstrides.exercitium.ui.fx.StackDrop(
+                    drop = com.stoicstrides.exercitium.domain.PlateDrop.of(
+                        cel.exercise.type, cel.set, cel.exercise.lowerIsBetter, settings.weightStepsKg, settings.gymWeightUnit, settings.distanceUnit,
                     ),
-                    onDone = { showing = null },
+                    detail = cel.exercise.name,
+                    onDone = done,
                 )
-                is com.stoicstrides.exercitium.timers.Celebration.Finished -> com.stoicstrides.exercitium.ui.components.CelebrationOverlay(
-                    style = settings.finishStyle(),
+            } else {
+                CelebrationOverlay(
+                    style = settings.pbStyleNow(),
+                    title = "New personal best!",
+                    detail = cel.exercise.name + " · " + cel.summary(settings),
+                    onDone = done,
+                )
+            }
+            is Celebration.Finished -> if (settings.finishStyleNow() == CelebrationStyle.TOTAL_LIFTED && !reduced) {
+                com.stoicstrides.exercitium.ui.fx.TotalLifted(cel.total(settings), done)
+            } else {
+                CelebrationOverlay(
+                    style = settings.finishStyleNow(),
                     title = "Routine complete!",
                     detail = listOfNotNull(
                         cel.routineName,
-                        "${cel.sets} ${if (cel.sets == 1) "set" else "sets"}",
+                        if (settings.finishStyleNow() == CelebrationStyle.TOTAL_LIFTED && cel.volumeKg > 0) Units.formatGymWeight(cel.volumeKg, settings.gymWeightUnit) + " lifted" else null,
+                        cel.sets.of("set"),
                         "${cel.minutes} min",
-                    ).joinToString(" \u00b7 "),
-                    onDone = { showing = null },
+                    ).joinToString(" · "),
+                    onDone = done,
                 )
             }
         }
+    }
+}
+
+private fun Int.of(what: String) = "$this $what" + if (this == 1) "" else "s"
+
+private fun Celebration.Record.summary(s: AppSettings): String = com.stoicstrides.exercitium.domain.WorkoutLogic.summary(
+    exercise.type,
+    if (exercise.type == ExerciseType.WEIGHT_REPS || exercise.type == ExerciseType.REPS) set.copy(durationSec = null) else set,
+    s.gymWeightUnit,
+    s.distanceUnit,
+)
+
+/** The weight moved, or the number of sets for a workout without weights. */
+private fun Celebration.Finished.total(s: AppSettings): com.stoicstrides.exercitium.ui.fx.WorkoutTotal {
+    val amount = Units.gymValue(volumeKg, s.gymWeightUnit).roundToInt()
+    val across = "${sets.of("set")} across ${exercises.of("exercise")}"
+    val title = "${routineName ?: "Workout"} done"
+    return if (amount > 0) {
+        com.stoicstrides.exercitium.ui.fx.WorkoutTotal(title, "You lifted", amount, if (s.gymWeightUnit == GymWeightUnit.KILOGRAMS) "kilograms" else "pounds", "$across · $minutes min")
+    } else {
+        com.stoicstrides.exercitium.ui.fx.WorkoutTotal(title, "You did", sets, if (sets == 1) "set" else "sets", "${exercises.of("exercise")} · $minutes min")
     }
 }

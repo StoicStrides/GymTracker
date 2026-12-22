@@ -56,6 +56,8 @@ object Ex {
         @Composable get() = LocalThemeFamily.current
     val reducedMotion: Boolean
         @Composable get() = LocalReducedMotion.current
+    val feel: Feel
+        @Composable get() = LocalFeel.current
 }
 
 @Composable
@@ -102,6 +104,7 @@ fun ExercitiumTheme(
         LocalExShapes provides shapes,
         LocalThemeFamily provides family,
         LocalReducedMotion provides reducedMotion,
+        LocalFeel provides remember(family) { Feel(bouncy = family == ThemeFamily.CANDY_PINK) },
         LocalPattern provides pattern,
     ) {
         MaterialTheme(

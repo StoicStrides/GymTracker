@@ -146,6 +146,8 @@ data class WorkoutUi(
 ) {
     val active: Boolean get() = workout.endedAt == null
     fun setsFor(workoutExerciseId: Long) = sets.filter { it.workoutExerciseId == workoutExerciseId }.sortedBy { it.position }
+    /** Everything lifted so far: weight times reps. Assistance isn't weight lifted, so it doesn't count. */
+    val volumeKg: Double get() = WorkoutLogic.volumeKg(sets, exercises.filter { it.exerciseInverted }.map { it.entry.id }.toSet())
     fun rowForSet(set: WorkoutSet) = exercises.firstOrNull { it.entry.id == set.workoutExerciseId }
 }
 
@@ -162,24 +164,25 @@ class WorkoutViewModel(
     private val settingsNow: StateFlow<AppSettings>,
 ) : ViewModel() {
 
-    /** Personal bests for each exercise in this workout, kept up to date as sets are ticked. */
+    /** Every ticked set of each exercise in this workout, by exercise id, oldest first. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val records: StateFlow<Map<Long, List<com.stoicstrides.exercitium.domain.PersonalBest>>> =
+    val histories: StateFlow<Map<Long, List<com.stoicstrides.exercitium.data.db.ExerciseSetRow>>> =
         repo.dao.observeWorkoutExercises(workoutId)
-            .map { rows -> rows.map { Triple(it.entry.exerciseId, it.exerciseType, it.exerciseInverted) }.distinct() }
+            .map { rows -> rows.map { it.entry.exerciseId }.distinct() }
             .distinctUntilChanged()
-            .flatMapLatest { triples ->
-                if (triples.isEmpty()) {
-                    flowOf(emptyMap())
-                } else {
-                    combine(triples.map { (id, type, inverted) ->
-                        repo.dao.observeExerciseHistory(id).map {
-                            id to com.stoicstrides.exercitium.domain.Stats.personalBests(type, it, inverted)
-                        }
-                    }) { it.toMap() }
-                }
+            .flatMapLatest { ids ->
+                if (ids.isEmpty()) flowOf(emptyMap())
+                else combine(ids.map { id -> repo.dao.observeExerciseHistory(id).map { id to it } }) { it.toMap() }
             }
             .stateIn(viewModelScope, sharing, emptyMap())
+
+    /** Personal bests for each exercise in this workout, kept up to date as sets are ticked. */
+    val records: StateFlow<Map<Long, List<com.stoicstrides.exercitium.domain.PersonalBest>>> =
+        combine(repo.dao.observeWorkoutExercises(workoutId), histories) { rows, all ->
+            rows.associate { r ->
+                r.entry.exerciseId to Stats.personalBests(r.exerciseType, all[r.entry.exerciseId].orEmpty(), r.exerciseInverted)
+            }
+        }.stateIn(viewModelScope, sharing, emptyMap())
 
     val state: StateFlow<WorkoutState> = combine(
         repo.dao.observeWorkout(workoutId),
@@ -257,6 +260,19 @@ class WorkoutViewModel(
             // During a rest, the rest now leads into this exercise.
             timers.setRestNext(repo.dao.setsFor(we.id).firstOrNull { !it.isDone }?.id)
         }
+    }
+
+    /** Moves to another exercise that still has sets to do, without changing anything in it. */
+    fun goToExercise(workoutExerciseId: Long) {
+        viewModelScope.launch {
+            val next = repo.dao.setsFor(workoutExerciseId).firstOrNull { !it.isDone } ?: return@launch
+            currentExercise.value = workoutExerciseId
+            timers.setRestNext(next.id)
+        }
+    }
+
+    fun setWeightPicker(exerciseId: Long, picker: com.stoicstrides.exercitium.data.db.WeightPicker?) {
+        viewModelScope.launch { repo.setWeightPicker(exerciseId, picker) }
     }
 
     /** Back to "What's next?" without doing anything. */
@@ -353,12 +369,16 @@ class WorkoutViewModel(
     }
 
     fun step(set: WorkoutSet, field: SetField, steps: Int, settings: AppSettings) {
-        val type = ui()?.rowForSet(set)?.exerciseType ?: return
+        val row = ui()?.rowForSet(set) ?: return
         viewModelScope.launch {
             repo.editSet(set.id) {
+                val rungs = com.stoicstrides.exercitium.domain.RungLogic.forPicker(
+                    row.exercisePicker ?: settings.weightPicker, settings.weightStepsKg, settings.gymWeightUnit,
+                    histories.value[row.entry.exerciseId].orEmpty(), listOfNotNull(it.weightKg),
+                )
                 WorkoutLogic.step(
                     it, field, steps, settings.gymWeightUnit, settings.distanceUnit,
-                    WorkoutLogic.durationStep(type), settings.weightStepsKg,
+                    WorkoutLogic.durationStep(row.exerciseType), rungs.all,
                 )
             }
         }
@@ -421,7 +441,10 @@ class WorkoutViewModel(
             repo.finishWorkout(workoutId)
             if (ui != null) {
                 val minutes = ((System.currentTimeMillis() - ui.workout.startedAt) / 60_000).coerceAtLeast(0)
-                timers.celebrations.finished(ui.workout.routineName, ui.sets.count { it.isDone }, minutes)
+                timers.celebrations.finished(
+                    ui.workout.routineName, ui.sets.count { it.isDone }, minutes, ui.volumeKg,
+                    ui.sets.filter { it.isDone }.map { it.workoutExerciseId }.distinct().size,
+                )
             }
             onDone()
         }

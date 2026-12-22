@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 /** Something worth celebrating on screen. */
 sealed interface Celebration {
     data class Record(val exercise: Exercise, val set: WorkoutSet) : Celebration
-    data class Finished(val routineName: String?, val sets: Int, val minutes: Long) : Celebration
+    /** [volumeKg] is every ticked weight times its reps, leaving out assisted exercises. */
+    data class Finished(val routineName: String?, val sets: Int, val minutes: Long, val volumeKg: Double = 0.0, val exercises: Int = 0) : Celebration
 }
 
 /** Passes celebrations from wherever they happen (including a timer ending) to the screen. */
@@ -21,7 +22,7 @@ class Celebrations {
         _events.tryEmit(Celebration.Record(exercise, set))
     }
 
-    fun finished(routineName: String?, sets: Int, minutes: Long) {
-        _events.tryEmit(Celebration.Finished(routineName, sets, minutes))
+    fun finished(routineName: String?, sets: Int, minutes: Long, volumeKg: Double = 0.0, exercises: Int = 0) {
+        _events.tryEmit(Celebration.Finished(routineName, sets, minutes, volumeKg, exercises))
     }
 }

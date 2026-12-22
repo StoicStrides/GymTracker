@@ -48,6 +48,14 @@ data class PersonalBest(
 
 object Stats {
 
+    /** The best point on a graph: the highest, or the lowest for paces and assisted weights. The first time it was reached. */
+    fun bestIndex(points: List<ChartPoint>, metric: Metric, lowerIsBetter: Boolean): Int? {
+        // Seconds per rep has no best: slower is often the point.
+        if (points.size < 2 || metric == Metric.REP_PACE) return null
+        val low = metric == Metric.RUN_PACE || (lowerIsBetter && metric == Metric.HEAVIEST)
+        return if (low) points.indices.minByOrNull { points[it].value } else points.indices.maxByOrNull { points[it].value }
+    }
+
     /** Seconds per kilometre for a cardio set, or null if it can't be worked out. */
     fun runPace(set: WorkoutSet): Double? {
         val d = set.distanceM ?: return null

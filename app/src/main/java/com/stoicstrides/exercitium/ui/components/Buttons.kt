@@ -48,8 +48,8 @@ fun rememberPressScale(interaction: InteractionSource, pressedScale: Float = 0.9
     val pressed by interaction.collectIsPressedAsState()
     val reduced = Ex.reducedMotion
     return animateFloatAsState(
-        targetValue = if (pressed && !reduced) pressedScale else 1f,
-        animationSpec = Motion.press,
+        targetValue = if (pressed && !reduced) 1f - (1f - pressedScale) * Ex.feel.dip else 1f,
+        animationSpec = Ex.feel.press,
         label = "pressScale",
     )
 }

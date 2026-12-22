@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.stoicstrides.exercitium.data.db.WeightPicker
 import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
 import com.stoicstrides.exercitium.domain.units.DistanceUnit
 import com.stoicstrides.exercitium.domain.units.GymWeightUnit
@@ -48,11 +49,18 @@ class SettingsRepository(context: Context) {
         val countIn = intPreferencesKey("count_in")
         val stopOffset = intPreferencesKey("stop_offset")
         val autoNextSet = booleanPreferencesKey("auto_next_set")
-        val pbAcademia = stringPreferencesKey("pb_style_academia")
+        // Renamed in 0.9.0, so Dark academia moves on to Stack drop and Total lifted once.
+        val pbAcademia = stringPreferencesKey("pb_style_academia_2")
         val pbCandy = stringPreferencesKey("pb_style_candy")
-        val finishAcademia = stringPreferencesKey("finish_style_academia")
+        val finishAcademia = stringPreferencesKey("finish_style_academia_2")
         val finishCandy = stringPreferencesKey("finish_style_candy")
         val showOnLock = booleanPreferencesKey("show_on_lock_screen")
+        val weightPicker = stringPreferencesKey("weight_picker")
+        val effects = booleanPreferencesKey("effects")
+        val setFlare = booleanPreferencesKey("set_flare")
+        val restLight = booleanPreferencesKey("rest_light")
+        val platesLift = booleanPreferencesKey("plates_lift")
+        val vibration = stringPreferencesKey("vibration")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -97,6 +105,12 @@ class SettingsRepository(context: Context) {
             finishStyleAcademia = this[Keys.finishAcademia].toEnum(d.finishStyleAcademia),
             finishStyleCandy = this[Keys.finishCandy].toEnum(d.finishStyleCandy),
             showOnLockScreen = this[Keys.showOnLock] ?: d.showOnLockScreen,
+            weightPicker = this[Keys.weightPicker].toEnum<WeightPicker>(d.weightPicker),
+            effects = this[Keys.effects] ?: d.effects,
+            setFlare = this[Keys.setFlare],
+            restLight = this[Keys.restLight],
+            platesLift = this[Keys.platesLift],
+            vibration = this[Keys.vibration]?.let { n -> VibrationLevel.entries.firstOrNull { it.name == n } },
         )
     }
 
@@ -126,7 +140,17 @@ class SettingsRepository(context: Context) {
         this[Keys.finishAcademia] = s.finishStyleAcademia.name
         this[Keys.finishCandy] = s.finishStyleCandy.name
         this[Keys.showOnLock] = s.showOnLockScreen
+        this[Keys.weightPicker] = s.weightPicker.name
+        this[Keys.effects] = s.effects
+        put(Keys.setFlare, s.setFlare)
+        put(Keys.restLight, s.restLight)
+        put(Keys.platesLift, s.platesLift)
+        put(Keys.vibration, s.vibration?.name)
     }
+}
+
+private fun <T : Any> MutablePreferences.put(key: Preferences.Key<T>, value: T?) {
+    if (value != null) this[key] = value else remove(key)
 }
 
 private val overridesSerializer = MapSerializer(String.serializer(), String.serializer())

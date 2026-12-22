@@ -122,6 +122,8 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.room.testing)
@@ -131,6 +133,10 @@ dependencies {
 
 // Print the full reason when a test fails, so CI logs show what went wrong.
 tasks.withType<Test>().configureEach {
+    // -Pscreens=<folder> makes the walk-through test save a picture of every step.
+    (project.findProperty("screens") as String?)?.let { systemProperty("screens", it) }
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    maxHeapSize = "3g"
     testLogging {
         events("failed")
         exceptionFormat = TestExceptionFormat.FULL

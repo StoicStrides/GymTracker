@@ -49,6 +49,12 @@ class GymRepository(
         }
     }
 
+    /** The weight chooser for one exercise, or null to follow Settings. */
+    suspend fun setWeightPicker(exerciseId: Long, picker: com.stoicstrides.exercitium.data.db.WeightPicker?) {
+        val e = dao.exercise(exerciseId) ?: return
+        dao.updateExercise(e.copy(weightPicker = picker))
+    }
+
     suspend fun isExerciseUsed(exerciseId: Long): Boolean = dao.workoutUsage(exerciseId) > 0
 
     /** Exercises with history are archived (hidden), so past workouts keep their names. */

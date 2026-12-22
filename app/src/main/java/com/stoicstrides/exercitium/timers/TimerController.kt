@@ -85,6 +85,9 @@ class TimerController(
 
     fun addTime(seconds: Int) = updateCountdown { c, now -> TimerMath.addTime(c, seconds * 1000L, now) }
 
+    /** Sets the time left outright, as when the ring is turned. */
+    fun setRemaining(seconds: Int) = updateCountdown { c, now -> TimerMath.withRemaining(c, seconds * 1000L, now) }
+
     fun pauseCountdown() = updateCountdown { c, now -> TimerMath.pause(c, now) }
 
     fun resumeCountdown() = updateCountdown { c, now -> TimerMath.resume(c, now) }

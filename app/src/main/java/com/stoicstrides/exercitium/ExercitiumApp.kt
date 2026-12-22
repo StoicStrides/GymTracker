@@ -2,6 +2,7 @@ package com.stoicstrides.exercitium
 
 import android.app.Application
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import com.stoicstrides.exercitium.data.BodyRepository
 import com.stoicstrides.exercitium.data.GymRepository
 import com.stoicstrides.exercitium.data.backup.BackupManager
@@ -15,6 +16,7 @@ class ExercitiumApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.stoicstrides.exercitium.ui.theme.Buzz.attach(this)
         container = AppContainer(this)
     }
 }
@@ -27,9 +29,21 @@ class AppContainer(app: Application) {
     val backup = BackupManager(app, settings, db)
     val timers = TimerController(app, gym, settings)
 
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
+    init {
+        // Vibrations follow the settings and theme straight away, wherever they're felt.
+        scope.launch {
+            settings.settings.collect {
+                com.stoicstrides.exercitium.ui.theme.Buzz.level = it.vibrationLevel
+                com.stoicstrides.exercitium.ui.theme.Buzz.candy = it.themeFamily == com.stoicstrides.exercitium.data.settings.ThemeFamily.CANDY_PINK
+            }
+        }
+    }
+
     /** The latest settings, for defaults chosen outside the screens (such as a new exercise's first weight). */
     val settingsNow = settings.settings.stateIn(
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
+        scope,
         kotlinx.coroutines.flow.SharingStarted.Eagerly,
         com.stoicstrides.exercitium.data.settings.AppSettings(),
     )

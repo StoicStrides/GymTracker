@@ -122,3 +122,7 @@ object Palettes {
         ThemeFamily.CANDY_PINK -> if (dark) candyDark else candyLight
     }
 }
+
+/** The brass pin and gold plates: Candy pink uses its own sunny yellow. */
+fun ExColors.gold(family: ThemeFamily): Color = if (family == ThemeFamily.CANDY_PINK) selection else Color(0xFFD4AF37)
+fun ExColors.onGold(family: ThemeFamily): Color = if (family == ThemeFamily.CANDY_PINK) onSelection else Color(0xFF1B1030)

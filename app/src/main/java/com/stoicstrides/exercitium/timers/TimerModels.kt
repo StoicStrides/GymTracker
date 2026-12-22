@@ -65,6 +65,13 @@ object TimerMath {
         else c.copy(remainingMs = remaining, totalMs = total)
     }
 
+    /** Exactly [leftMs] left from now. The total only grows, so shortening a rest leaves the bar part-drained. */
+    fun withRemaining(c: Countdown, leftMs: Long, now: Long): Countdown {
+        val left = max(1_000L, leftMs)
+        val total = max(c.totalMs, left)
+        return if (c.running) c.copy(endAt = now + left, totalMs = total) else c.copy(remainingMs = left, totalMs = total)
+    }
+
     fun pause(c: Countdown, now: Long): Countdown =
         if (!c.running) c else c.copy(endAt = null, remainingMs = remainingMs(c, now))
 

@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.components.riseIn
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -66,8 +67,9 @@ fun StartWorkoutScreen(
             if (routines.isEmpty()) {
                 item(key = "none") { MutedText("No routines yet. Make one first, or start empty and add exercises as you go.") }
             }
-            items(routines, key = { it.routine.id }) { r ->
+            itemsIndexed(routines, key = { _, r -> r.routine.id }) { i, r ->
                 RoutineChoice(
+                    modifier = Modifier.riseIn(i),
                     name = r.routine.name,
                     detail = "${r.exerciseCount} ${if (r.exerciseCount == 1) "exercise" else "exercises"}",
                     enabled = r.exerciseCount > 0,
@@ -90,14 +92,14 @@ fun StartWorkoutScreen(
 }
 
 @Composable
-private fun RoutineChoice(name: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
+private fun RoutineChoice(name: String, detail: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Ex.colors
     val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val scale by rememberPressScale(interaction, 0.97f)
     val shape = Ex.shapes.card
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 84.dp)
             .graphicsLayer {

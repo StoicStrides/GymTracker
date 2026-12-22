@@ -110,7 +110,33 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version6To7AddsWeightChooserAndKeepsData() {
+        helper.createDatabase(DB7, 6).apply {
+            execSQL("INSERT INTO exercises (id, name, type, notes, archived, createdAt, targetSecPerRep, lowerIsBetter) VALUES (1, 'Lat pulldown', 'WEIGHT_REPS', 'Slow', 0, 5, 3.0, 0)")
+            execSQL("INSERT INTO workouts (id, routineId, routineName, epochDay, startedAt, endedAt) VALUES (1, NULL, 'Pull', 20000, 1, 2)")
+            execSQL("INSERT INTO workout_exercises (id, workoutId, exerciseId, position, status, swappedFromExerciseId, skipReason) VALUES (1, 1, 1, 0, 'ACTIVE', NULL, NULL)")
+            execSQL("INSERT INTO sets (id, workoutExerciseId, position, weightKg, reps, durationSec, distanceM, completedAt) VALUES (1, 1, 0, 37.0, 10, 42, NULL, 9)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB7, 7, true)
+        db.query("SELECT name, notes, targetSecPerRep, weightPicker FROM exercises").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Lat pulldown", it.getString(0))
+            assertEquals("Slow", it.getString(1))
+            assertEquals(3.0, it.getDouble(2), 0.0)
+            assertTrue(it.isNull(3))
+        }
+        db.query("SELECT weightKg, reps, durationSec FROM sets").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(37.0, it.getDouble(0), 0.0)
+            assertEquals(10, it.getInt(1))
+            assertEquals(42, it.getInt(2))
+        }
+    }
+
     private companion object {
+        const val DB7 = "migration-test-7.db"
         const val DB6 = "migration-test-6.db"
         const val DB5 = "migration-test-5.db"
         const val DB4 = "migration-test-4.db"

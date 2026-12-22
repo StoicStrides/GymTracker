@@ -106,6 +106,10 @@ object WorkoutLogic {
         return done to active.size
     }
 
+    /** Total weight moved by the ticked sets, leaving out [assisted] exercises (whose weight is help, not load). */
+    fun volumeKg(sets: List<WorkoutSet>, assisted: Set<Long> = emptySet()): Double =
+        sets.filter { it.isDone && it.workoutExerciseId !in assisted }.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }
+
     /** Seconds per rep, when the set was timed. */
     fun secondsPerRep(set: WorkoutSet): Double? {
         val d = set.durationSec ?: return null

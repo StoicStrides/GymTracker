@@ -1,0 +1,194 @@
+package com.stoicstrides.exercitium.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.domain.Rungs
+import com.stoicstrides.exercitium.ui.theme.Ex
+import com.stoicstrides.exercitium.ui.theme.gold
+import com.stoicstrides.exercitium.ui.theme.onGold
+import kotlin.math.roundToInt
+
+/**
+ * A machine's weight stack. Slide the pin and it clicks into each plate; everything above the pin is
+ * what you're lifting. A weight that isn't one of the machine's slides in as a gold plate.
+ *
+ * [lift] is how far the chosen plates are raised, in dp. It is read while drawing, so the plates can
+ * move every frame without the screen being rebuilt.
+ */
+@Composable
+fun WeightStack(
+    rungs: Rungs,
+    selected: Int,
+    label: (Double) -> String,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    lift: () -> Float = { 0f },
+) {
+    val c = Ex.colors
+    val family = Ex.family
+    val candy = family == ThemeFamily.CANDY_PINK
+    val feel = Ex.feel
+    val reduced = Ex.reducedMotion
+    val measurer = rememberTextMeasurer()
+    val style = Ex.type.label.copy(fontSize = if (rungs.all.size > 13) 12.sp else 14.sp, lineHeight = 16.sp, letterSpacing = 0.sp)
+    val labels: List<TextLayoutResult> = remember(rungs, style) { rungs.all.map { measurer.measure(label(it), style, maxLines = 1) } }
+
+    var dragging by remember { mutableStateOf(false) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    val pin by animateFloatAsState(
+        targetValue = if (dragging) finger else selected.toFloat(),
+        animationSpec = if (reduced || dragging) snap() else feel.snap(),
+        label = "pin",
+    )
+    val grip by animateFloatAsState(if (dragging) 1f else 0f, if (reduced) snap() else feel.snap(), label = "grip")
+
+    // A newly typed weight slides in from the side.
+    val arrive = remember { Animatable(1f) }
+    var known by remember { mutableStateOf(rungs.own) }
+    var newest by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(rungs.own) {
+        val fresh = (rungs.own - known).firstOrNull()
+        known = rungs.own
+        if (fresh != null && !reduced) {
+            newest = fresh
+            arrive.snapTo(0f)
+            arrive.animateTo(1f, feel.settle())
+        }
+    }
+
+    val count = rungs.all.size
+    val picked by rememberUpdatedState(selected)
+    val pick by rememberUpdatedState(onPick)
+    Canvas(
+        modifier
+            .semantics {
+                contentDescription = "Weight stack"
+                stateDescription = rungs.all.getOrNull(selected)?.let(label) ?: ""
+                progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..(count - 1).coerceAtLeast(1).toFloat(), (count - 2).coerceAtLeast(0))
+                setProgress { v ->
+                    pick(v.roundToInt().coerceIn(0, count - 1))
+                    true
+                }
+            }
+            .then(
+                if (!enabled) Modifier else Modifier.pointerInput(count) {
+                    fun at(y: Float) {
+                        val g = StackGeometry(size.width.toFloat(), size.height.toFloat(), count, density)
+                        val p = ((y - g.top) / g.pitch - 0.5f).coerceIn(-0.4f, count - 0.6f)
+                        val i = p.roundToInt().coerceIn(0, count - 1)
+                        // The pin follows the finger, but holds on to each plate a little.
+                        finger = i + (p - i) * 0.5f
+                        if (i != picked) pick(i)
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        at(down.position.y)
+                        dragging = true
+                        drag(down.id) {
+                            it.consume()
+                            at(it.position.y)
+                        }
+                        dragging = false
+                    }
+                },
+            ),
+    ) {
+        if (count == 0) return@Canvas
+        val g = StackGeometry(size.width, size.height, count, density)
+        val raise = lift().dp.toPx()
+        val gold = c.gold(family)
+        val onGold = c.onGold(family)
+        val rail = CornerRadius(3.dp.toPx())
+        drawRoundRect(c.outline, Offset(g.left - 8.dp.toPx(), 0f), Size(5.dp.toPx(), size.height), rail)
+        drawRoundRect(c.outline, Offset(g.right + 3.dp.toPx(), 0f), Size(5.dp.toPx(), size.height), rail)
+        // The cable, above the plates.
+        drawRoundRect(c.textMuted, Offset((g.left + g.right) / 2 - 3.dp.toPx(), -6.dp.toPx() - raise), Size(6.dp.toPx(), g.top + 8.dp.toPx()), rail)
+
+        val corner = if (candy) CornerRadius(g.plate / 2) else CornerRadius(4.dp.toPx())
+        rungs.all.forEachIndexed { i, kg ->
+            val chosen = i == selected
+            val on = i <= selected
+            val own = rungs.isOwn(i)
+            val fill = when {
+                chosen -> if (own) gold else c.accent
+                on -> c.accentSoft
+                else -> c.surfaceRaised
+            }
+            val text = when {
+                chosen -> if (own) onGold else c.onAccent
+                on -> c.text
+                else -> c.textMuted
+            }
+            val slide = if (kg == newest) (1f - arrive.value) * 90.dp.toPx() else 0f
+            val fade = if (kg == newest) arrive.value.coerceIn(0f, 1f) else 1f
+            val grow = if (chosen) 1f + 0.09f * grip else 1f
+            val w = (g.right - g.left) * grow
+            val h = g.plate * (if (chosen) 1f + 0.12f * grip else 1f)
+            val x = (g.left + g.right) / 2 - w / 2 + slide
+            val y = g.top + i * g.pitch - (h - g.plate) / 2 - if (on) raise else 0f
+            drawRoundRect(fill.copy(alpha = fill.alpha * fade), Offset(x, y), Size(w, h), corner)
+            drawRoundRect((if (own) gold else if (chosen) c.accent else c.outline).copy(alpha = fade), Offset(x, y), Size(w, h), corner, style = Stroke(1.dp.toPx()))
+            val t = labels[i]
+            drawText(t, color = text.copy(alpha = text.alpha * fade), topLeft = Offset(x + w / 2 - t.size.width / 2, y + h / 2 - t.size.height / 2))
+        }
+        drawPin(g, g.top + pin * g.pitch + g.plate / 2 - raise, 1f + 0.18f * grip, gold, onGold, lerp(gold, Color.Black, 0.35f))
+    }
+}
+
+private class StackGeometry(width: Float, height: Float, count: Int, density: Float) {
+    val left = 14f * density
+    val right = width - 48f * density
+    val top = 30f * density
+    val pitch = (height - top) / count.coerceAtLeast(1)
+    val plate = pitch - 2.5f * density
+}
+
+private fun DrawScope.drawPin(g: StackGeometry, y: Float, scale: Float, gold: Color, onGold: Color, edge: Color) {
+    val r = 16.dp.toPx() * scale
+    val cx = g.right + 28.dp.toPx()
+    drawLine(edge, Offset(g.right - 14.dp.toPx(), y + 1.dp.toPx()), Offset(cx, y + 1.dp.toPx()), 7.dp.toPx(), StrokeCap.Round)
+    drawLine(gold, Offset(g.right - 14.dp.toPx(), y), Offset(cx, y), 5.dp.toPx(), StrokeCap.Round)
+    drawCircle(edge, r, Offset(cx, y + 2.dp.toPx()))
+    drawCircle(gold, r, Offset(cx, y))
+    listOf(-3f, 3f).forEach { d ->
+        val dy = d.dp.toPx() * scale
+        drawLine(onGold.copy(alpha = 0.7f), Offset(cx - r * 0.42f, y + dy), Offset(cx + r * 0.42f, y + dy), 2.dp.toPx(), StrokeCap.Round)
+    }
+}

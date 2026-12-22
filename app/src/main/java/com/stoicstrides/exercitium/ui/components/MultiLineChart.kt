@@ -69,6 +69,7 @@ fun MultiLineChart(
 ) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
+    val feel = Ex.feel
     val view = LocalView.current
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
@@ -84,7 +85,7 @@ fun MultiLineChart(
     LaunchedEffect(shown) {
         if (reduced) progress.snapTo(1f) else {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, tween(if (feel.bouncy) 700 else 1100, easing = FastOutSlowInEasing))
         }
     }
     val days = shown.flatMap { s -> s.points.map { it.epochDay } }.distinct().sorted()
@@ -175,6 +176,11 @@ fun MultiLineChart(
                 val partial = Path()
                 measure.getSegment(0f, measure.length * progress.value, partial, true)
                 drawPath(partial, s.color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (progress.value > 0f && progress.value < 1f) {
+                    val nib = measure.getPosition(measure.length * progress.value)
+                    drawCircle(s.color.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = nib)
+                    drawCircle(s.color, radius = 4.dp.toPx(), center = nib)
+                }
             }
             pts.forEach { p ->
                 if (pts.size == 1 || xFrac(p.epochDay) <= progress.value + 0.001f) {

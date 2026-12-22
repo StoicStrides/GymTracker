@@ -23,9 +23,6 @@ import kotlinx.serialization.json.Json
  *  - unknown fields and unknown enum values are ignored rather than failing;
  *  - [formatVersion] only goes up; a file from a newer app is refused with a clear message
  *    instead of being half-read.
- *
- * Later stages add exercises, routines, workouts, sets, body entries, goals, coins, quests,
- * the garden and custom messages to [BackupData].
  */
 @Serializable
 data class BackupFile(
@@ -65,8 +62,9 @@ object BackupCodec {
      * 3: adds goals (stage 4).
      * 4: adds body measures, entries and values (stage 5).
      * 5: adds skip reasons.
+     * 6: adds each exercise's weight chooser and the effect settings.
      */
-    const val CURRENT_FORMAT = 5
+    const val CURRENT_FORMAT = 6
 
     private val json = Json {
         ignoreUnknownKeys = true

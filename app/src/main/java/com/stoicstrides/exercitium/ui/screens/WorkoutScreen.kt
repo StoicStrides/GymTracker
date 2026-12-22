@@ -2,9 +2,11 @@ package com.stoicstrides.exercitium.ui.screens
 
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,10 +37,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.stoicstrides.exercitium.ui.components.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +91,9 @@ import com.stoicstrides.exercitium.ui.components.MutedText
 import com.stoicstrides.exercitium.ui.components.NumberEntryDialog
 import com.stoicstrides.exercitium.ui.components.NumberStepper
 import com.stoicstrides.exercitium.ui.components.TopBar
+import com.stoicstrides.exercitium.ui.components.LocalShared
+import com.stoicstrides.exercitium.ui.components.SwipeToDelete
+import com.stoicstrides.exercitium.ui.components.sharedCard
 import com.stoicstrides.exercitium.ui.theme.Ex
 import com.stoicstrides.exercitium.ui.theme.Haptics
 import com.stoicstrides.exercitium.ui.theme.Motion
@@ -110,6 +115,7 @@ internal sealed interface WorkoutDialog {
     data class Skip(val workoutExerciseId: Long, val thenPick: Boolean) : WorkoutDialog
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun WorkoutScreen(
     workoutId: Long,
@@ -130,7 +136,16 @@ fun WorkoutScreen(
             // Active workouts open in the focused flow; Overview shows every exercise and set.
             var overview by rememberSaveable { mutableStateOf(false) }
             BackHandler(enabled = overview && st.ui.active) { overview = false }
-            if (st.ui.active && !overview) {
+            val timers by vm.timers.state.collectAsStateWithLifecycle()
+            val fx = com.stoicstrides.exercitium.ui.fx.LocalFx.current
+            Box(Modifier.fillMaxSize().screenBackground()) {
+            SharedTransitionLayout { androidx.compose.runtime.CompositionLocalProvider(LocalShared provides this) {
+            AnimatedContent(
+                targetState = st.ui.active && !overview,
+                transitionSpec = { fadeIn(tween(Motion.MEDIUM)) togetherWith fadeOut(tween(Motion.MEDIUM)) },
+                label = "overview",
+            ) { focused ->
+            if (focused) {
                 FocusWorkout(
                     ui = st.ui,
                     vm = vm,
@@ -139,6 +154,7 @@ fun WorkoutScreen(
                     allExercises = exercises,
                     onClose = onClose,
                     onOverview = { overview = true },
+                    page = this@AnimatedContent,
                 )
             } else {
                 WorkoutContent(
@@ -150,7 +166,18 @@ fun WorkoutScreen(
                     lastTime = lastTime,
                     allExercises = exercises,
                     onClose = if (st.ui.active) ({ overview = false }) else onClose,
+                    onOpenExercise = { id ->
+                        vm.goToExercise(id)
+                        overview = false
+                    },
+                    page = this@AnimatedContent,
                 )
+            }
+            }
+            } }
+            if (st.ui.active) {
+                com.stoicstrides.exercitium.ui.fx.WorkoutLight(fx, timers.countdown, settings.setFlareOn, settings.restLightOn)
+            }
             }
         }
     }
@@ -166,6 +193,8 @@ private fun WorkoutContent(
     lastTime: Map<Long, List<WorkoutSet>>,
     allExercises: List<com.stoicstrides.exercitium.data.db.Exercise>,
     onClose: () -> Unit,
+    onOpenExercise: (Long) -> Unit,
+    page: androidx.compose.animation.AnimatedVisibilityScope,
 ) {
     val c = Ex.colors
     val snacks = LocalSnacks.current
@@ -231,7 +260,7 @@ private fun WorkoutContent(
                 val to = ui.exercises.indexOfFirst { it.entry.id == target?.key }
                 if (to >= 0 && target?.key != id) vm.moveExercise(id, to)
             }
-            Haptics.confirm(view)
+            Haptics.firm(view)
             draggingExercise = null
             exerciseDrag = 0f
         }
@@ -243,8 +272,11 @@ private fun WorkoutContent(
         ) {
             items(ui.exercises, key = { it.entry.id }) { row ->
                 val dragging = draggingExercise == row.entry.id
+                val open = ui.active && row.entry.status == ExerciseStatus.ACTIVE && ui.setsFor(row.entry.id).any { !it.isDone }
                 ExerciseBlock(
                     modifier = Modifier
+                        .animateItem()
+                        .sharedCard("overview-${row.entry.id}", page)
                         .zIndex(if (dragging) 1f else 0f)
                         .graphicsLayer {
                             translationY = if (dragging) exerciseDrag else 0f
@@ -253,10 +285,16 @@ private fun WorkoutContent(
                             shadowElevation = if (dragging) 12.dp.toPx() else 0f
                         },
                     headerModifier = if (ui.active) {
-                        Modifier.pointerInput(row.entry.id) {
+                        // Tap the name to open the exercise; hold it to move the exercise.
+                        Modifier.then(
+                            if (open) Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Open ${row.exerciseName}") {
+                                Haptics.press(view)
+                                onOpenExercise(row.entry.id)
+                            } else Modifier,
+                        ).pointerInput(row.entry.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    Haptics.confirm(view)
+                                    Haptics.firm(view)
                                     draggingExercise = row.entry.id
                                     exerciseDrag = 0f
                                 },
@@ -421,8 +459,10 @@ internal fun WorkoutDialogHost(
                     dismissLabel = "Keep going",
                     onConfirm = {
                         setDialog(null)
+                        val total = Units.formatGymWeight(ui.volumeKg, settings.gymWeightUnit)
+                        val quiet = settings.finishStyleNow() == com.stoicstrides.exercitium.data.settings.CelebrationStyle.OFF
                         vm.finish {
-                            snacks.show("Workout saved")
+                            snacks.show(if (quiet && ui.volumeKg > 0) "Workout saved. You lifted $total." else "Workout saved")
                             onClose()
                         }
                     },
@@ -589,11 +629,18 @@ private fun ExerciseBlock(
             var setDrag by remember { mutableFloatStateOf(0f) }
             val view = LocalView.current
             val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 60.dp.toPx() }
-            Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val feel = Ex.feel
+            Column(
+                Modifier.padding(end = 12.dp).then(if (Ex.reducedMotion) Modifier else Modifier.animateContentSize(feel.settle())),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 sets.forEachIndexed { index, set ->
                     androidx.compose.runtime.key(set.id) {
                         val dragging = draggingSet == set.id
-                        SetRow(
+                        SwipeToDelete(
+                            onDelete = { onDeleteSet(set.id) },
+                            shape = RoundedCornerShape(14.dp),
+                            enabled = active && !dragging,
                             modifier = Modifier
                                 .zIndex(if (dragging) 1f else 0f)
                                 .graphicsLayer {
@@ -605,7 +652,7 @@ private fun ExerciseBlock(
                                         Modifier.pointerInput(set.id) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = {
-                                                    Haptics.confirm(view)
+                                                    Haptics.firm(view)
                                                     draggingSet = set.id
                                                     setDrag = 0f
                                                 },
@@ -616,7 +663,7 @@ private fun ExerciseBlock(
                                                 onDragEnd = {
                                                     val to = (index + kotlin.math.round(setDrag / stepPx).toInt()).coerceIn(0, sets.lastIndex)
                                                     if (to != index) onMoveSet(set.id, to)
-                                                    Haptics.confirm(view)
+                                                    Haptics.firm(view)
                                                     draggingSet = null
                                                     setDrag = 0f
                                                 },
@@ -630,6 +677,8 @@ private fun ExerciseBlock(
                                         Modifier
                                     },
                                 ),
+                        ) {
+                        SetRow(
                             number = index + 1,
                             set = set,
                             type = row.exerciseType,
@@ -640,6 +689,7 @@ private fun ExerciseBlock(
                             onDelete = { onDeleteSet(set.id) },
                             active = active,
                         )
+                        }
                     }
                 }
                 if (active) ExButton("Add set", onClick = onAddSet, kind = ButtonKind.Quiet, icon = Icons.Filled.Add)
@@ -708,12 +758,13 @@ private fun TickCircle(done: Boolean, onToggle: () -> Unit) {
     val c = Ex.colors
     val view = LocalView.current
     val reduced = Ex.reducedMotion
+    val feel = Ex.feel
     val pop = remember { Animatable(1f) }
     var lastDone by remember { mutableStateOf(done) }
     LaunchedEffect(done) {
         if (done && !lastDone && !reduced) {
             pop.snapTo(0.6f)
-            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f))
+            pop.animateTo(1f, feel.press)
         }
         lastDone = done
     }
@@ -722,7 +773,7 @@ private fun TickCircle(done: Boolean, onToggle: () -> Unit) {
             .size(44.dp)
             .clip(CircleShape)
             .clickable(onClickLabel = if (done) "Untick set" else "Tick set") {
-                if (!done) Haptics.confirm(view) else Haptics.tick(view)
+                if (!done) Haptics.confirm(view) else Haptics.press(view)
                 onToggle()
             },
         contentAlignment = Alignment.Center,

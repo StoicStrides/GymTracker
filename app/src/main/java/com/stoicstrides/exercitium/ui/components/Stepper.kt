@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -85,7 +86,7 @@ fun NumberStepper(
     }
 }
 
-/** Numbers roll up when they rise and down when they fall, like an odometer. */
+/** Each digit rolls to its new value like an odometer: up when the number rises, down when it falls. */
 @Composable
 fun RollingNumber(
     value: Double,
@@ -95,45 +96,51 @@ fun RollingNumber(
     color: Color = Ex.colors.text,
 ) {
     val reduced = Ex.reducedMotion
-    AnimatedContent(
-        targetState = RollState(value, text),
-        transitionSpec = {
-            if (reduced) {
-                fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
-            } else {
-                val up = targetState.value >= initialState.value
-                val enter = slideInVertically(tween(Motion.MEDIUM)) { h -> if (up) h else -h } +
-                    fadeIn(tween(Motion.MEDIUM))
-                val exit = slideOutVertically(tween(Motion.MEDIUM)) { h -> if (up) -h else h } +
-                    fadeOut(tween(Motion.QUICK))
-                (enter togetherWith exit).using(SizeTransform(clip = true))
+    val feel = Ex.feel
+    Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+        text.forEachIndexed { i, ch ->
+            // Counted from the right, so units stay units when a digit is added.
+            androidx.compose.runtime.key(text.length - i) {
+                AnimatedContent(
+                    targetState = RollState(value, ch),
+                    contentKey = { it.char },
+                    transitionSpec = {
+                        if (reduced) {
+                            fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
+                        } else {
+                            val up = targetState.value >= initialState.value
+                            val enter = slideInVertically(feel.settle()) { h -> if (up) h else -h } + fadeIn(tween(Motion.QUICK))
+                            val exit = slideOutVertically(feel.settle()) { h -> if (up) -h else h } + fadeOut(tween(Motion.QUICK))
+                            (enter togetherWith exit).using(SizeTransform(clip = true))
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "rollingDigit",
+                ) { state ->
+                    Text(state.char.toString(), style = style, color = color)
+                }
             }
-        },
-        contentAlignment = Alignment.Center,
-        modifier = modifier,
-        label = "rollingNumber",
-    ) { state ->
-        Text(state.text, style = style, color = color)
+        }
     }
 }
 
-private data class RollState(val value: Double, val text: String)
+private data class RollState(val value: Double, val char: Char)
 
 @Composable
-private fun StepButton(symbol: String, description: String, onStep: () -> Unit) {
+fun StepButton(symbol: String, description: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 64.dp, onStep: () -> Unit) {
     val c = Ex.colors
     val view = LocalView.current
     val reduced = Ex.reducedMotion
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed && !reduced) 0.86f else 1f,
-        animationSpec = Motion.press,
+        animationSpec = Ex.feel.press,
         label = "stepScale",
     )
     val step by rememberUpdatedState(onStep)
     Box(
-        modifier = Modifier
-            .size(64.dp)
+        modifier = modifier
+            .size(size)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

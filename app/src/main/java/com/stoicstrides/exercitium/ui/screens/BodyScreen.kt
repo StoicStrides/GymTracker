@@ -346,12 +346,12 @@ private fun EntryRow(e: EntryWithValues, measures: List<BodyMeasure>, unit: Body
             )
         }
         androidx.compose.foundation.layout.Box {
-            androidx.compose.material3.IconButton(onClick = { open = true }) {
+            com.stoicstrides.exercitium.ui.components.IconButton(onClick = { open = true }) {
                 androidx.compose.material3.Icon(Icons.Filled.MoreVert, contentDescription = "Reading options", tint = c.icon)
             }
             androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Edit") }, onClick = { open = false; onEdit() })
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", color = c.danger) }, onClick = { open = false; onDelete() })
+                com.stoicstrides.exercitium.ui.components.DropdownMenuItem(text = { Text("Edit") }, onClick = { open = false; onEdit() })
+                com.stoicstrides.exercitium.ui.components.DropdownMenuItem(text = { Text("Delete", color = c.danger) }, onClick = { open = false; onDelete() })
             }
         }
     }
@@ -362,13 +362,13 @@ private fun GoalMenu(hasGoal: Boolean, onSet: () -> Unit, onRemove: () -> Unit) 
     val c = Ex.colors
     var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
-        androidx.compose.material3.IconButton(onClick = { open = true }) {
+        com.stoicstrides.exercitium.ui.components.IconButton(onClick = { open = true }) {
             androidx.compose.material3.Icon(Icons.Filled.MoreVert, contentDescription = "Goal options", tint = c.icon)
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            androidx.compose.material3.DropdownMenuItem(text = { Text(if (hasGoal) "Change goal" else "Set goal") }, onClick = { open = false; onSet() })
+            com.stoicstrides.exercitium.ui.components.DropdownMenuItem(text = { Text(if (hasGoal) "Change goal" else "Set goal") }, onClick = { open = false; onSet() })
             if (hasGoal) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Remove goal", color = c.danger) }, onClick = { open = false; onRemove() })
+                com.stoicstrides.exercitium.ui.components.DropdownMenuItem(text = { Text("Remove goal", color = c.danger) }, onClick = { open = false; onRemove() })
             }
         }
     }

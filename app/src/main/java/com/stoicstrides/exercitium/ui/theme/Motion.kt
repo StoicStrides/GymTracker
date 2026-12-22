@@ -1,9 +1,8 @@
 package com.stoicstrides.exercitium.ui.theme
 
-import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -15,35 +14,52 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
+/**
+ * How things move in each theme. Dark academia is weighty: things sink and settle.
+ * Candy pink is jelly: things squash, overshoot and wobble back.
+ */
+class Feel(val bouncy: Boolean) {
+    /** Buttons sinking and coming back. */
+    val press: SpringSpec<Float> = if (bouncy) spring(0.36f, 620f) else spring(0.62f, 760f)
+    /** How small a pressed button gets, as a share of its usual dip. */
+    val dip: Float = if (bouncy) 1.7f else 1f
+
+    /** Things arriving: cards, days, points on a graph. */
+    fun <T> settle(): SpringSpec<T> = if (bouncy) spring(0.52f, 380f) else spring(0.8f, 300f)
+
+    /** Things following a finger or a value: plates, pins, dials. */
+    fun <T> snap(): SpringSpec<T> = if (bouncy) spring(0.5f, 700f) else spring(0.72f, 700f)
+
+    /** Pages and panels sliding. */
+    fun <T> slide(): SpringSpec<T> = if (bouncy) spring(0.74f, 420f) else spring(0.9f, 420f)
+
+    /** The timer ring's own spring: stiffness and drag. */
+    val ringStiffness = if (bouncy) 210f else 110f
+    val ringDrag = if (bouncy) 15f else 19f
+}
+
+val LocalFeel = staticCompositionLocalOf { Feel(false) }
+
 object Motion {
     const val QUICK = 150
     const val MEDIUM = 220
     const val SLOW = 300
 
-    /** Bouncy press: buttons visibly sink, then spring back. */
-    val press = spring<Float>(dampingRatio = 0.45f, stiffness = 700f)
-
-    /** Rows and chips springing into place. */
-    val popIn = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
-
     fun <T> glide() = tween<T>(durationMillis = 260, easing = FastOutSlowInEasing)
     fun <T> fade() = tween<T>(durationMillis = QUICK)
 }
 
-/** Haptics. These follow the phone's own touch-vibration setting. */
+/** The everyday vibrations, by the names the screens use. See [Buzz] for how they feel. */
 object Haptics {
     /** Light tick for steppers and toggles. */
-    fun tick(view: View) {
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-    }
+    fun tick(@Suppress("UNUSED_PARAMETER") view: View? = null) = Buzz.tick()
 
-    /** Firm tick for completing something, such as ticking off a set. */
-    fun confirm(view: View) {
-        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-    }
+    /** Firm click for completing something, such as ticking off a set. */
+    fun confirm(@Suppress("UNUSED_PARAMETER") view: View? = null) = Buzz.save()
 
     /** Ordinary button press. */
-    fun press(view: View) {
-        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-    }
+    fun press(@Suppress("UNUSED_PARAMETER") view: View? = null) = Buzz.press()
+
+    /** A row or exercise picked up or put down. */
+    fun firm(@Suppress("UNUSED_PARAMETER") view: View? = null) = Buzz.firm()
 }

@@ -16,9 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.stoicstrides.exercitium.ui.components.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -179,7 +179,8 @@ fun ExerciseScreen(
                         metrics.forEach { m -> Chip(Stats.metricLabel(m, e.lowerIsBetter), m == metric) { metricName = m.name } }
                     }
                 }
-                LineChart(points = points, goal = goal, format = fmt)
+                val best = remember(points, metric, e.lowerIsBetter) { Stats.bestIndex(points, metric, e.lowerIsBetter) }
+                LineChart(points = points, goal = goal, format = fmt, best = best)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Range.entries.forEach { r -> Chip(r.label, r == range) { rangeName = r.name } }
                 }

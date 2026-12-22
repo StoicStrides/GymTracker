@@ -1,5 +1,15 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import com.stoicstrides.exercitium.ui.components.rememberPressScale
+import com.stoicstrides.exercitium.ui.components.riseIn
+import com.stoicstrides.exercitium.ui.theme.Buzz
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,8 +51,9 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExe
 
         ExCard(title = "Routines") {
             if (routines.isEmpty()) MutedText("No routines yet. Make one such as leg day or chest day.")
-            routines.forEach { r ->
+            routines.forEachIndexed { i, r ->
                 ListRow(
+                    modifier = Modifier.riseIn(i),
                     title = r.routine.name,
                     subtitle = "${r.exerciseCount} ${if (r.exerciseCount == 1) "exercise" else "exercises"}",
                     onClick = { onOpenRoutine(r.routine.id) },
@@ -58,8 +69,8 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExe
 
         ExCard(title = "Exercises") {
             if (exercises.isEmpty()) MutedText("No exercises yet. Add your own; there's no preloaded list.")
-            exercises.forEach { e ->
-                ListRow(title = e.name, subtitle = e.type.label(), onClick = { onOpenExercise(e.id) })
+            exercises.forEachIndexed { i, e ->
+                ListRow(title = e.name, subtitle = e.type.label(), onClick = { onOpenExercise(e.id) }, modifier = Modifier.riseIn(i + 2))
             }
             ExButton(
                 "New exercise",
@@ -102,16 +113,30 @@ fun RoutinesScreen(gymVm: GymViewModel, onOpenRoutine: (Long) -> Unit, onOpenExe
     }
 }
 
+/** A tappable line in a list. It dips and answers when touched. */
 @Composable
 fun ListRow(title: String, subtitle: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+    val interaction = remember { MutableInteractionSource() }
+    val scale by rememberPressScale(interaction, 0.97f)
+    Row(
         modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = ripple()) {
+                Buzz.press()
+                onClick()
+            }
             .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = Ex.type.body, color = Ex.colors.text)
-        if (subtitle != null) MutedText(subtitle)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Ex.type.body, color = Ex.colors.text)
+            if (subtitle != null) MutedText(subtitle)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Ex.colors.outline)
     }
 }

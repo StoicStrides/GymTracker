@@ -17,6 +17,9 @@ enum class ExerciseType { WEIGHT_REPS, REPS, TIME, DISTANCE_TIME }
 
 enum class ExerciseStatus { ACTIVE, SKIPPED }
 
+/** How an exercise's weight is chosen: a machine's stack, a flickable dial, or just + and −. */
+enum class WeightPicker { STACK, DIAL, BUTTONS }
+
 @Serializable
 @Entity(tableName = "exercises")
 data class Exercise(
@@ -30,6 +33,8 @@ data class Exercise(
     val targetSecPerRep: Double? = null,
     /** True for assisted machines (such as dip assist), where less weight means progress. */
     @ColumnInfo(defaultValue = "0") val lowerIsBetter: Boolean = false,
+    /** The weight chooser for this exercise, or null to follow the one in Settings. */
+    val weightPicker: WeightPicker? = null,
 )
 
 @Serializable
@@ -176,4 +181,5 @@ data class WorkoutExerciseRow(
     val exerciseNotes: String?,
     val exerciseTargetPace: Double? = null,
     val exerciseInverted: Boolean = false,
+    val exercisePicker: WeightPicker? = null,
 )

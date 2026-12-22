@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.data.settings
 
+import com.stoicstrides.exercitium.data.db.WeightPicker
 import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
 import com.stoicstrides.exercitium.domain.units.DistanceUnit
 import com.stoicstrides.exercitium.domain.units.GymWeightUnit
@@ -9,8 +10,13 @@ enum class ThemeFamily { DARK_ACADEMIA, CANDY_PINK }
 
 enum class DarkModePref { SYSTEM, LIGHT, DARK }
 
-/** Celebration animations. Each belongs to one theme. */
-enum class CelebrationStyle(val label: String, val family: ThemeFamily) {
+/** How strong the app's vibrations are. The phone's own touch-vibration switch still wins. */
+enum class VibrationLevel(val label: String) { OFF("Off"), LIGHT("Light"), FULL("Full"), HEAVY("Heavy") }
+
+/** Celebration animations. Most belong to one theme; those without a family suit both. */
+enum class CelebrationStyle(val label: String, val family: ThemeFamily?, val forRecord: Boolean = true, val forFinish: Boolean = true) {
+    STACK_DROP("Stack drop", null, forFinish = false),
+    TOTAL_LIFTED("Total lifted", null, forRecord = false),
     GILDED_SEAL("Gilded seal", ThemeFamily.DARK_ACADEMIA),
     CONSTELLATION("Constellation", ThemeFamily.DARK_ACADEMIA),
     INK_BLOOM("Ink bloom", ThemeFamily.DARK_ACADEMIA),
@@ -18,6 +24,7 @@ enum class CelebrationStyle(val label: String, val family: ThemeFamily) {
     HEART_BURST("Heart burst", ThemeFamily.CANDY_PINK),
     SPARKLES("Sparkles", ThemeFamily.CANDY_PINK),
     BUBBLES("Bubbles", ThemeFamily.CANDY_PINK),
+    OFF("Off", null),
 }
 
 /** Candy pink's background print. */
@@ -58,15 +65,44 @@ data class AppSettings(
     /** Start the next set's timer by itself when the rest ends. */
     val autoNextSet: Boolean = false,
     /** Chosen celebrations, kept per theme so switching theme keeps each one's choice. */
-    val pbStyleAcademia: CelebrationStyle = CelebrationStyle.GILDED_SEAL,
+    val pbStyleAcademia: CelebrationStyle = CelebrationStyle.STACK_DROP,
     val pbStyleCandy: CelebrationStyle = CelebrationStyle.CONFETTI,
-    val finishStyleAcademia: CelebrationStyle = CelebrationStyle.CONSTELLATION,
+    val finishStyleAcademia: CelebrationStyle = CelebrationStyle.TOTAL_LIFTED,
     val finishStyleCandy: CelebrationStyle = CelebrationStyle.HEART_BURST,
     /** Show the workout screen over the lock screen during a workout. */
     val showOnLockScreen: Boolean = true,
+    /** The weight chooser for exercises that haven't been given their own. */
+    val weightPicker: WeightPicker = WeightPicker.STACK,
+    /** The one switch for every effect and celebration. */
+    val effects: Boolean = true,
+    /** Each effect: null follows the theme (on for Dark academia, off for Candy pink) until it's changed. */
+    val setFlare: Boolean? = null,
+    val restLight: Boolean? = null,
+    val platesLift: Boolean? = null,
+    /** Null follows the theme: Heavy for Dark academia, Full for Candy pink. */
+    val vibration: VibrationLevel? = null,
 ) {
-    fun pbStyle(): CelebrationStyle = if (themeFamily == ThemeFamily.CANDY_PINK) pbStyleCandy else pbStyleAcademia
-    fun finishStyle(): CelebrationStyle = if (themeFamily == ThemeFamily.CANDY_PINK) finishStyleCandy else finishStyleAcademia
+    private val quiet: Boolean get() = themeFamily == ThemeFamily.CANDY_PINK
+    val setFlareOn: Boolean get() = effects && (setFlare ?: !quiet)
+    val restLightOn: Boolean get() = effects && (restLight ?: !quiet)
+    val platesLiftOn: Boolean get() = effects && (platesLift ?: !quiet)
+    val vibrationLevel: VibrationLevel get() = vibration ?: if (quiet) VibrationLevel.FULL else VibrationLevel.HEAVY
+
+
+    /** The celebration chosen for a personal best, even while effects are off. */
+    fun pbStyle(): CelebrationStyle = if (quiet) pbStyleCandy else pbStyleAcademia
+    fun finishStyle(): CelebrationStyle = if (quiet) finishStyleCandy else finishStyleAcademia
+
+    fun withPbStyle(s: CelebrationStyle): AppSettings = if (quiet) copy(pbStyleCandy = s) else copy(pbStyleAcademia = s)
+    fun withFinishStyle(s: CelebrationStyle): AppSettings = if (quiet) copy(finishStyleCandy = s) else copy(finishStyleAcademia = s)
+
+    /** What a celebration goes back to when it's switched on again. */
+    fun usualPbStyle(): CelebrationStyle = if (quiet) CelebrationStyle.CONFETTI else CelebrationStyle.STACK_DROP
+    fun usualFinishStyle(): CelebrationStyle = if (quiet) CelebrationStyle.HEART_BURST else CelebrationStyle.TOTAL_LIFTED
+
+    /** What actually plays: [CelebrationStyle.OFF] shows a short message instead. */
+    fun pbStyleNow(): CelebrationStyle = if (effects) pbStyle() else CelebrationStyle.OFF
+    fun finishStyleNow(): CelebrationStyle = if (effects) finishStyle() else CelebrationStyle.OFF
 }
 
 val MATRIX_STACK_KG = listOf(14.0, 18.0, 23.0, 25.0, 27.0, 32.0, 37.0, 39.0, 45.0, 52.0, 59.0)

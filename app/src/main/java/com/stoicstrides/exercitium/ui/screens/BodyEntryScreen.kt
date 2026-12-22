@@ -1,5 +1,10 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.stoicstrides.exercitium.ui.components.Dial
+import com.stoicstrides.exercitium.ui.components.RollingNumber
+import kotlin.math.roundToInt
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -31,7 +36,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.stoicstrides.exercitium.ui.components.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -215,7 +220,16 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
                 ImportPanel(importing, importImage, importProblem)
             }
             if (ready) {
+                val lastWeight = loaded?.sortedByDescending { it.entry.takenAt }?.firstOrNull { it.entry.id != entryId && it.entry.takenAt <= takenAt }
                 shown.forEach { m ->
+                    if (m.kind == MeasureKind.BODY_WEIGHT) {
+                        BodyWeightDial(
+                            valueKg = values[m.id],
+                            lastKg = lastWeight?.values?.get(m.id) ?: loaded?.firstNotNullOfOrNull { it.values[m.id] },
+                            unit = unit,
+                            onPick = { kg -> fill(mapOf(m.id to kg)) },
+                        )
+                    }
                     MeasureField(m, unit, texts, stText, lbText, { stText = it }, { lbText = it }, missing = m.id in notFound)
                 }
                 MutedText("Leave a box empty to skip that reading.")
@@ -338,6 +352,58 @@ private fun MeasureField(
             textStyle = Ex.type.body.copy(color = c.text),
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Flick to today's weight. It waits, greyed, at the last reading until it's touched, so leaving it
+ * alone still leaves the box empty. Stops every 0.1 kg or 0.2 lb.
+ */
+@Composable
+private fun BodyWeightDial(valueKg: Double?, lastKg: Double?, unit: BodyWeightUnit, onPick: (Double) -> Unit) {
+    val c = Ex.colors
+    val stones = unit == BodyWeightUnit.STONE_POUNDS
+    // Counted in tenths of a kilogram or fifths of a pound, so nothing drifts.
+    val perUnit = if (stones) 5 else 10
+    val from = if (stones) 40 else 20
+    val count = (if (stones) 560 else 240) * perUnit + 1
+    fun kgAt(i: Int): Double = (from + i / perUnit.toDouble()).let { if (stones) Units.lbToKg(it) else it }
+    fun indexOf(kg: Double): Int = (((if (stones) Units.kgToLb(kg) else kg) - from) * perUnit).roundToInt().coerceIn(0, count - 1)
+    val start = lastKg ?: if (stones) Units.lbToKg(154.0) else 70.0
+    val index = indexOf(valueKg ?: start)
+    ExCard {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            RollingNumber(
+                value = kgAt(index),
+                text = Units.formatBodyWeight(kgAt(index), unit),
+                color = if (valueKg != null) c.text else c.textMuted,
+            )
+            Dial(
+                count = count,
+                index = index,
+                label = { i ->
+                    val whole = from + i / perUnit
+                    if (!stones) "$whole" else if (whole % 14 == 0) "${whole / 14} st" else "${whole % 14}"
+                },
+                describe = { Units.formatBodyWeight(kgAt(it), unit) },
+                onIndex = { onPick(kgAt(it)) },
+                description = "Body weight dial",
+                spacing = if (stones) 12.dp else 9.dp,
+                labelled = { it % perUnit == 0 },
+                firmAt = lastKg?.let(::indexOf),
+                grabAtOnce = false,
+                active = valueKg != null,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+            )
+            MutedText(
+                when {
+                    valueKg == null && lastKg != null -> "Slide to set it. Last time ${Units.formatBodyWeight(lastKg, unit)}"
+                    valueKg == null -> "Slide to set it, or type it below"
+                    lastKg != null -> "Last time ${Units.formatBodyWeight(lastKg, unit)}"
+                    else -> "Or type it below"
+                },
+            )
+        }
     }
 }
 

@@ -125,6 +125,9 @@ fun SettingsScreen(
                 },
                 onSelect = { v -> onChange { it.copy(gymWeightUnit = v) } },
             )
+            FieldLabel("Usual weight chooser")
+            PickerChoice(settings.weightPicker) { v -> onChange { it.copy(weightPicker = v) } }
+            MutedText("Any exercise can have its own, from its ⋮ menu during a workout.")
             WeightStepsField(settings, onChange)
             FieldLabel("Distance")
             SegmentedChoice(
@@ -142,6 +145,11 @@ fun SettingsScreen(
         }
 
         TimersCard(settings, onChange)
+        ExCard(title = "Effects and vibration") {
+            EffectSwitches(settings, onChange, celebrations = false)
+            VibrationChoice(settings, onChange)
+            MutedText("Vibration also follows the phone's own touch-vibration setting. Timer alerts are separate.")
+        }
         CelebrationsCard(settings, onChange)
         LockScreenCard(settings, onChange)
 
@@ -359,15 +367,14 @@ private fun WeightStepsField(settings: AppSettings, onChange: ((AppSettings) -> 
 private fun CelebrationsCard(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val context = LocalContext.current
     val bus = (context.applicationContext as ExercitiumApp).container.timers.celebrations
-    val candy = settings.themeFamily == ThemeFamily.CANDY_PINK
-    val styles = com.stoicstrides.exercitium.data.settings.CelebrationStyle.entries.filter { it.family == settings.themeFamily }
+    val styles = com.stoicstrides.exercitium.data.settings.CelebrationStyle.entries.filter { it.family == null || it.family == settings.themeFamily }
     ExCard(title = "Celebrations") {
-        MutedText("Each theme keeps its own choices.")
+        MutedText(if (settings.effects) "Each theme keeps its own choices. Off shows a short message instead." else "All effects are off, so a short message shows instead.")
         FieldLabel("New personal best")
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            styles.forEach { st ->
+            styles.filter { it.forRecord }.forEach { st ->
                 ExButton(st.label, onClick = {
-                    onChange { if (candy) it.copy(pbStyleCandy = st) else it.copy(pbStyleAcademia = st) }
+                    onChange { it.withPbStyle(st) }
                 }, kind = if (settings.pbStyle() == st) ButtonKind.Primary else ButtonKind.Secondary)
             }
         }
@@ -379,13 +386,13 @@ private fun CelebrationsCard(settings: AppSettings, onChange: ((AppSettings) -> 
         }, kind = ButtonKind.Quiet)
         FieldLabel("Routine complete")
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            styles.forEach { st ->
+            styles.filter { it.forFinish }.forEach { st ->
                 ExButton(st.label, onClick = {
-                    onChange { if (candy) it.copy(finishStyleCandy = st) else it.copy(finishStyleAcademia = st) }
+                    onChange { it.withFinishStyle(st) }
                 }, kind = if (settings.finishStyle() == st) ButtonKind.Primary else ButtonKind.Secondary)
             }
         }
-        ExButton("Preview", onClick = { bus.finished("Example routine", 18, 52) }, kind = ButtonKind.Quiet)
+        ExButton("Preview", onClick = { bus.finished("Example routine", 18, 52, volumeKg = 4260.0, exercises = 6) }, kind = ButtonKind.Quiet)
     }
 }
 
