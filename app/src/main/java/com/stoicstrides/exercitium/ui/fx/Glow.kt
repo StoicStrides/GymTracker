@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
@@ -87,7 +86,7 @@ class Glow private constructor(private val shader: RuntimeShader?, private val c
         s.setFloatUniform("head", f.head)
         s.setFloatUniform("burst", f.burst)
         s.setFloatUniform("flash", f.flash.coerceIn(0f, 1f))
-        colors.forEachIndexed { i, c -> s.setColorUniform("c$i", c.toArgb()) }
+        colors.forEachIndexed { i, c -> s.setFloatUniform("c$i", c.red, c.green, c.blue, 1f) }
         // A new brush each time, so Compose notices that the shader's values have changed.
         val b = ShaderBrush(s)
         if (edgeOnly) {
@@ -200,7 +199,7 @@ fun WorkoutLight(fx: Fx, countdown: Countdown?, flareOn: Boolean, restOn: Boolea
  * Written for both themes; the colours arrive from outside. "arc" is how far round a point is, from 0
  * in the middle of the bottom edge to 1 in the middle of the top.
  */
-private const val SHADER = """
+internal const val SHADER = """
 uniform float2 size;
 uniform float radius;
 uniform float time;
@@ -210,10 +209,10 @@ uniform float power;
 uniform float head;
 uniform float burst;
 uniform float flash;
-layout(color) uniform half4 c0;
-layout(color) uniform half4 c1;
-layout(color) uniform half4 c2;
-layout(color) uniform half4 c3;
+uniform float4 c0;
+uniform float4 c1;
+uniform float4 c2;
+uniform float4 c3;
 
 float edge(float2 p) {
     float2 q = abs(p - size * 0.5) - (size * 0.5 - radius);
@@ -243,8 +242,8 @@ float arc(float2 p) {
 
 half3 paint(float k) {
     k = fract(k) * 4.0;
-    half3 a = k < 1.0 ? c0.rgb : k < 2.0 ? c1.rgb : k < 3.0 ? c2.rgb : c3.rgb;
-    half3 b = k < 1.0 ? c1.rgb : k < 2.0 ? c2.rgb : k < 3.0 ? c3.rgb : c0.rgb;
+    half3 a = half3(k < 1.0 ? c0.rgb : k < 2.0 ? c1.rgb : k < 3.0 ? c2.rgb : c3.rgb);
+    half3 b = half3(k < 1.0 ? c1.rgb : k < 2.0 ? c2.rgb : k < 3.0 ? c3.rgb : c0.rgb);
     return mix(a, b, half(smoothstep(0.0, 1.0, fract(k))));
 }
 
@@ -255,20 +254,22 @@ half4 main(float2 q) {
     float an = atan(p.y - size.y * 0.5, p.x - size.x * 0.5);
     float wave = 1.0 + 0.20 * sin(an * 5.0 - time * 3.1) + 0.14 * sin(an * 3.0 + time * 2.3);
     float t = thick * wave;
-    float core = exp(-pow(d / (t * 0.34), 2.0));
-    float halo = exp(-d / (t * 0.95));
+    // Never so small that it could underflow, which can draw a hairline on some renderers.
+    float n = min(d / (t * 0.34), 6.0);
+    float core = exp(-n * n);
+    float halo = exp(-min(d / (t * 0.95), 30.0));
     float lit = 1.0 - smoothstep(front - 0.05, front + 0.05, s);
-    float tip = exp(-abs(s - front) * 22.0) * head;
+    float tip = exp(-min(abs(s - front) * 22.0, 30.0)) * head;
     float a = (core * 0.85 + halo * 0.62) * lit * power + (core * 0.6 + halo * 0.9) * tip;
     a *= 1.0 - smoothstep(t * 1.6, t * 4.2, d);
     float2 c = (p - float2(size.x * 0.5, 0.0)) / size.x;
-    a += exp(-dot(c, c) * mix(26.0, 5.0, burst)) * burst * 0.95;
+    a += exp(-min(dot(c, c) * mix(26.0, 5.0, burst), 30.0)) * burst * 0.95;
     a += (fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012 * min(a * 8.0, 1.0);
     a = clamp(a, 0.0, 1.0);
     half3 col = paint(an / 6.28318 - time * 0.09);
     col = mix(col, half3(1.0), half(clamp(core * 0.45 * min(power, 1.0) * lit + tip * core * 0.4, 0.0, 1.0)));
     half4 o = half4(col * half(a), half(a));
-    half4 f = half4(mix(half3(1.0), c1.rgb, 0.35) * half(flash), half(flash));
+    half4 f = half4(mix(half3(1.0), half3(c1.rgb), 0.35) * half(flash), half(flash));
     return f + o * (1.0 - f.a);
 }
 """

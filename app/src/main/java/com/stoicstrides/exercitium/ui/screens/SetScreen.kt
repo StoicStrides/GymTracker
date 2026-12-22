@@ -53,8 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -217,8 +219,8 @@ internal fun SetPage(
             val card = when {
                 mode == SetMode.ASK -> if (type == ExerciseType.DISTANCE_TIME) TopCard.DISTANCE else TopCard.REPS
                 type == ExerciseType.WEIGHT_REPS -> TopCard.WEIGHT
-                type == ExerciseType.TIME -> if (mode == SetMode.RUNNING) TopCard.NONE else TopCard.DURATION
-                type == ExerciseType.REPS && mode != SetMode.RUNNING -> TopCard.AIM
+                type == ExerciseType.TIME -> TopCard.DURATION
+                type == ExerciseType.REPS -> TopCard.AIM
                 else -> TopCard.NONE
             }
             AnimatedContent(
@@ -245,7 +247,7 @@ internal fun SetPage(
                         onType = { onDialog(WorkoutDialog.Entry(set.id, SetField.WEIGHT)) },
                     )
                     TopCard.REPS -> RepsCard(info, previous?.reps, settings, vm, onDialog)
-                    TopCard.DURATION -> DurationCard(set, previous?.durationSec, vm, onDialog)
+                    TopCard.DURATION -> DurationCard(set, previous?.durationSec, mode != SetMode.RUNNING, vm, onDialog)
                     TopCard.DISTANCE -> ExCard(title = "How far?") {
                         FieldStepper(set, SetField.DISTANCE, settings, vm) { id, f -> onDialog(WorkoutDialog.Entry(id, f)) }
                     }
@@ -443,7 +445,7 @@ private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<Per
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp)
+            .padding(top = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(c.surface)
             .border(1.dp, c.outline, RoundedCornerShape(12.dp))
@@ -527,7 +529,7 @@ private fun WeightCard(
                     BigNumber(text, kg, symbol, enabled, onType)
                     MutedText(last)
                     Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.locked(!enabled), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         StepButton("−", "Lighter", size = 54.dp) { step(-1) }
                         StepButton("+", "Heavier", size = 54.dp) { step(1) }
                     }
@@ -548,9 +550,9 @@ private fun WeightCard(
             else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("What weight?", style = Ex.type.title, color = c.text, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    StepButton("−", "Lighter") { step(-1) }
+                    StepButton("−", "Lighter", Modifier.locked(!enabled)) { step(-1) }
                     BigNumber(text, kg, symbol, enabled, onType)
-                    StepButton("+", "Heavier") { step(1) }
+                    StepButton("+", "Heavier", Modifier.locked(!enabled)) { step(1) }
                 }
                 if (picker != WeightPicker.BUTTONS) {
                     Dial(
@@ -561,12 +563,19 @@ private fun WeightCard(
                         description = "Weight dial",
                         special = rungs::isOwn,
                         firmAt = lastIndex,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+                        modifier = Modifier.locked(!enabled).clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
                     )
                 }
                 MutedText(last)
             }
         }
+    }
+}
+
+/** Controls that can't be used while a set is running: faded, and deaf to touches. */
+private fun Modifier.locked(locked: Boolean): Modifier = if (!locked) this else alpha(0.5f).pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
 }
 
@@ -662,7 +671,7 @@ private fun RepsCard(info: SetInfo, lastReps: Int?, settings: AppSettings, vm: W
 
 /** Five-second stops for a timed set. */
 @Composable
-private fun DurationCard(set: WorkoutSet, lastSec: Int?, vm: WorkoutViewModel, onDialog: (WorkoutDialog) -> Unit) {
+private fun DurationCard(set: WorkoutSet, lastSec: Int?, enabled: Boolean, vm: WorkoutViewModel, onDialog: (WorkoutDialog) -> Unit) {
     val c = Ex.colors
     val stored = set.durationSec ?: 0
     var sec by remember(set.id) { mutableStateOf(stored) }
@@ -679,11 +688,11 @@ private fun DurationCard(set: WorkoutSet, lastSec: Int?, vm: WorkoutViewModel, o
         vm.setValue(set.id, SetField.DURATION, sec.toDouble())
     }
     ExCard {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.locked(!enabled), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("How long?", style = Ex.type.title, color = c.text, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 StepButton("−", "Shorter") { choose(index - 1) }
-                BigNumber(Units.formatDuration(sec), sec.toDouble(), "", true) { onDialog(WorkoutDialog.Entry(set.id, SetField.DURATION)) }
+                BigNumber(Units.formatDuration(sec), sec.toDouble(), "", enabled) { onDialog(WorkoutDialog.Entry(set.id, SetField.DURATION)) }
                 StepButton("+", "Longer") { choose(index + 1) }
             }
             Dial(

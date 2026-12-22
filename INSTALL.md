@@ -235,3 +235,18 @@ Back up first (database upgrade).
 - [ ] Switch to the other mode (light or dark): its colours are unchanged. Switch back: your changes are still there.
 - [ ] Make the text nearly the same as the background: the "Hard to read" warning appears. **Reset all colours** fixes it.
 - [ ] Switch theme, leave the app (Home), and the icon changes to match. Switch back and it changes back.
+
+## Feels alive checklist (0.9.0)
+
+Make a backup first (Settings → Back up now). This version upgrades the database.
+
+- [ ] Vibrations feel right on each phone. If one feels nothing, turn on touch vibration in the phone's own
+      sound and vibration settings, then try Settings → Effects and vibration → Light, Full and Heavy.
+- [ ] Drag the pin on the weight stack, then type a weight that isn't on it. It slots in as a gold plate.
+      Log the set, come back to the exercise later: the plate is still there.
+- [ ] ⋮ on an exercise → try Stack, Dial and Buttons. The others keep their own.
+- [ ] While resting, drag the ring's rim. The rest changes, and the notification changes with it.
+- [ ] Beat a personal best, and finish a workout. Then turn effects off and check you get short messages instead.
+- [ ] Candy pink: the new lights and plates are off to begin with, and confetti and hearts are as they were.
+- [ ] Swipe between exercises, and swipe a set left in the overview to delete it, then Undo.
+- [ ] A one-minute rest with the light on: check it isn't distracting, and that the phone doesn't get warm.

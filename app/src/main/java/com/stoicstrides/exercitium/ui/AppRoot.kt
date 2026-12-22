@@ -129,7 +129,16 @@ private val routeListSerializer = ListSerializer(Route.serializer())
 
 /** Snackbars with an optional action, such as Undo. */
 class Snacks(private val scope: CoroutineScope, val host: SnackbarHostState) {
+    private var action: (() -> Unit)? = null
+
+    /** Adds to the message that's up, if any, keeping its Undo. */
+    fun add(text: String) {
+        val up = host.currentSnackbarData?.visuals
+        if (up?.actionLabel != null) show("${up.message}. $text", up.actionLabel, action) else show(text)
+    }
+
     fun show(text: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        action = onAction
         scope.launch {
             host.currentSnackbarData?.dismiss()
             val result = host.showSnackbar(
@@ -526,7 +535,7 @@ private fun CelebrationHost(settings: AppSettings) {
         celebrations.events.collect { cel ->
             when {
                 cel is Celebration.Record && now.pbStyleNow() == CelebrationStyle.OFF -> {
-                    snacks.show("Personal best: ${cel.summary(now)}")
+                    snacks.add("Personal best: ${cel.summary(now)}")
                 }
                 // The workout's own "saved" message says it all.
                 cel is Celebration.Finished && now.finishStyleNow() == CelebrationStyle.OFF -> Unit

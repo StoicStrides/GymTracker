@@ -1,17 +1,24 @@
 package com.stoicstrides.exercitium
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Looper
-import androidx.compose.ui.graphics.asAndroidBitmap
+import android.view.PixelCopy
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.SemanticsMatcher
@@ -25,9 +32,13 @@ import com.stoicstrides.exercitium.data.db.WeightPicker
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.data.settings.DarkModePref
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.timers.TimerMath
 import java.io.File
 import java.time.LocalDate
 import kotlin.concurrent.thread
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -72,13 +83,28 @@ class WalkthroughTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    /** Moves only the animations on, for catching one at an exact moment. */
+    private fun animate(ms: Long) {
+        repeat((ms / 16).toInt()) {
+            rule.mainClock.advanceTimeBy(16)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     private fun picture(name: String) {
         shot++
         val dir = folder ?: return
         dir.mkdirs()
-        val roots = rule.onAllNodes(isRoot())
-        val count = roots.fetchSemanticsNodes().size
-        val image = roots[count - 1].captureToImage().asAndroidBitmap()
+        // Each window on top of the last: the page, then any sheet over it. (captureToImage needs the clock running.)
+        val windows = rule.onAllNodes(isRoot()).fetchSemanticsNodes().mapNotNull { (it.root as? ViewRootForTest)?.view?.rootView }.distinct()
+        val image = Bitmap.createBitmap(windows[0].width, windows[0].height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        windows.filter { it.width == image.width }.forEach { w ->
+            val part = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(PixelCopy.Request.Builder.ofWindow(w).setSourceRect(Rect(0, 0, w.width, w.height)).setDestinationBitmap(part).build(), { it.run() }) {}
+            shadowOf(Looper.getMainLooper()).idle()
+            canvas.drawBitmap(part, 0f, (image.height - w.height).toFloat(), null)
+        }
         File(dir, "%02d-%s.png".format(shot, name)).outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -214,12 +240,18 @@ class WalkthroughTest {
         text("How many reps?")
         picture("reps")
         text("Save set").performClick()
-        run(260)
+        animate(120)
+        run(60)
         picture("saved-flare")
-        run(700)
+        animate(180)
+        picture("saved-flare-2")
+        run(300)
+        animate(900)
         picture("stack-drop")
-        run(900)
-        picture("stack-drop-landed")
+        repeat(4) {
+            animate(350)
+            picture("stack-drop-$it")
+        }
         run(4200)
         assertTrue(runBlocking { gym.dao.set(first[0].id) }!!.isDone)
         picture("rest")
@@ -238,6 +270,132 @@ class WalkthroughTest {
         text("Effects and vibration").performClick()
         run(900)
         picture("effects")
+    }
+
+    @Test
+    fun customWeightThenFinish() = open(AppSettings(themeFamily = ThemeFamily.DARK_ACADEMIA, darkMode = DarkModePref.LIGHT, countInSeconds = 0)) { id ->
+        text("Resume").performClick()
+        run(900)
+        text("Chest press").performClick()
+        run(1200)
+        find(SemanticsMatcher("the number") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Type a value" }).performClick()
+        run(700)
+        find(hasSetTextAction()).performTextReplacement("34.5")
+        run(200)
+        picture("typing")
+        text("Done").performClick()
+        run(900)
+        picture("custom-plate")
+        val first = runBlocking { gym.dao.workoutExercises(id).first().let { e -> gym.dao.setsFor(e.id) } }.first()
+        assertEquals(34.5, first.weightKg!!, 0.001)
+        ring("START").performClick()
+        run(3200)
+        ring("STOP").performClick()
+        run(900)
+        text("Save set").performClick()
+        run(7000)
+        described("Workout options").performClick()
+        run(500)
+        text("Finish workout").performClick()
+        run(600)
+        picture("finish-question")
+        text("Finish").performClick()
+        run(200)
+        repeat(6) {
+            animate(700)
+            picture("finish-$it")
+        }
+        run(4000)
+        picture("after-finish")
+        assertNotNull(runBlocking { gym.dao.workout(id) }!!.endedAt)
+    }
+
+    /** On a shorter screen, about what's left once the phone's own bars have had their share. */
+    @Test
+    @Config(qualifiers = "w384dp-h740dp-450dpi")
+    fun restRingOverviewAndEffectsOff() = open(
+        AppSettings(themeFamily = ThemeFamily.CANDY_PINK, darkMode = DarkModePref.LIGHT, countInSeconds = 0, effects = false, weightPicker = WeightPicker.STACK),
+    ) { id ->
+        text("Resume").performClick()
+        run(900)
+        text("Chest press").performClick()
+        run(1200)
+        picture("candy-stack")
+        described("Heavier").performClick()
+        run(400)
+        ring("START").performClick()
+        run(3200)
+        ring("STOP").performClick()
+        run(900)
+        picture("candy-reps")
+        text("Save set").performClick()
+        run(1500)
+        text("Set saved. Personal best: ", part = true)
+        text("Undo")
+        picture("effects-off-message")
+
+        // Take hold of the rest and wind it back a third of a turn.
+        val timers = app.container.timers
+        val before = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis())
+        assertTrue("a rest is running: $before", before in 80_000..90_000)
+        val time = find(hasText("1:2", substring = true)).fetchSemanticsNode().boundsInRoot
+        val mid = Offset(time.center.x, time.center.y)
+        val root = rule.onAllNodes(isRoot())[0]
+        val radius = ringRadius(mid)
+        fun at(turn: Double) = Offset(mid.x + (radius * sin(turn * 2 * PI)).toFloat(), mid.y - (radius * cos(turn * 2 * PI)).toFloat())
+        val from = before / 180_000.0
+        root.performTouchInput { down(at(from)) }
+        for (i in 1..20) {
+            root.performTouchInput { moveTo(at(from - i / 20.0 / 3)) }
+            run(16)
+        }
+        picture("winding")
+        root.performTouchInput { up() }
+        run(600)
+        val after = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis())
+        assertTrue("wound back by about a minute, from $before to $after", before - after in 55_000..68_000)
+
+        // The overview: swipe a set away, then bring it back.
+        described("Overview of all sets").performClick()
+        run(1500)
+        picture("overview")
+        fun count() = runBlocking { gym.dao.workoutExercises(id).sumOf { gym.dao.setsFor(it.id).size } }
+        val had = count()
+        val row = rule.onAllNodes(hasContentDescription("Set 2 options"))[0].fetchSemanticsNode().boundsInRoot
+        root.performTouchInput { swipe(Offset(row.left - 40f, row.center.y), Offset(row.left - 620f, row.center.y), 220) }
+        run(1200)
+        picture("swiped-away")
+        assertEquals(had - 1, count())
+        text("Undo").performClick()
+        run(1000)
+        assertEquals("Undo brings it back", had, count())
+        picture("undone")
+        // A name in the overview opens that exercise.
+        rule.onAllNodes(hasText("Chest press"))[0].performClick()
+        run(1200)
+        described("Exercise options")
+        assertTrue(gone("Tick set"))
+        picture("opened-from-overview")
+    }
+
+    /** The ring fills the space above the buttons, and its rim is about this far down to them. */
+    private fun ringRadius(mid: Offset): Double = (text("Skip").fetchSemanticsNode().boundsInRoot.top - mid.y) * 0.85
+
+    @Test
+    fun settingsPage() = open(AppSettings(themeFamily = ThemeFamily.CANDY_PINK, darkMode = DarkModePref.LIGHT)) { _ ->
+        described("Previous month").performClick()
+        run(260)
+        picture("month-sliding")
+        run(900)
+        picture("month-before")
+        text("Settings").performClick()
+        run(900)
+        reach("Effects and vibration")
+        picture("settings-effects")
+        reach("Plates lift during a set")
+        picture("settings-effects-2")
+        reach("Celebrations")
+        picture("settings-celebrations")
     }
 
     @Test
