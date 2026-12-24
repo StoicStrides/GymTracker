@@ -1,0 +1,511 @@
+package com.stoicstrides.exercitium
+
+import android.app.NotificationManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Looper
+import android.view.PixelCopy
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.stoicstrides.exercitium.data.db.Exercise
+import com.stoicstrides.exercitium.data.db.ExerciseType
+import com.stoicstrides.exercitium.data.db.MeasureKind
+import com.stoicstrides.exercitium.data.db.Workout
+import com.stoicstrides.exercitium.data.db.WorkoutExercise
+import com.stoicstrides.exercitium.data.db.WorkoutSet
+import com.stoicstrides.exercitium.data.settings.AppSettings
+import com.stoicstrides.exercitium.data.settings.DarkModePref
+import com.stoicstrides.exercitium.timers.CountdownKind
+import com.stoicstrides.exercitium.timers.TimerMath
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Uses the real screens the way a hurried, confused or unlucky person would. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
+class StressScreenTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val app get() = ApplicationProvider.getApplicationContext<ExercitiumApp>()
+    private val gym get() = app.container.gym
+    private val timers get() = app.container.timers
+    private val folder: File? = System.getProperty("screens")?.let(::File)
+    private val zone = TimeZone.getDefault()
+    private val plain = AppSettings(darkMode = DarkModePref.LIGHT, effects = false)
+
+    @After
+    fun tidy() = TimeZone.setDefault(zone)
+
+    // ---------------------------------------------------------------- Helpers
+
+    private fun run(ms: Long) {
+        val until = System.currentTimeMillis() + ms
+        var spent = 0L
+        while (spent < ms || System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeBy(16)
+            spent += 16
+            Thread.sleep(if (System.currentTimeMillis() < until) 6 else 0)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun picture(name: String) {
+        val dir = folder ?: return
+        dir.mkdirs()
+        val windows = rule.onAllNodes(isRoot()).fetchSemanticsNodes().mapNotNull { (it.root as? ViewRootForTest)?.view?.rootView }.distinct()
+        val image = Bitmap.createBitmap(windows[0].width, windows[0].height, Bitmap.Config.ARGB_8888)
+        windows.filter { it.width == image.width }.forEach { w ->
+            val part = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(PixelCopy.Request.Builder.ofWindow(w).setSourceRect(Rect(0, 0, w.width, w.height)).setDestinationBitmap(part).build(), { it.run() }) {}
+            shadowOf(Looper.getMainLooper()).idle()
+            Canvas(image).drawBitmap(part, 0f, (image.height - w.height).toFloat(), null)
+        }
+        File(dir, "stress-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        repeat(80) {
+            val n = rule.onAllNodes(matcher).fetchSemanticsNodes().size
+            if (n > 0) return rule.onAllNodes(matcher)[n - 1]
+            run(50)
+        }
+        throw AssertionError("Not on screen: ${matcher.description}. Showing: ${words()}")
+    }
+
+    private fun text(t: String, part: Boolean = false) = find(hasText(t, substring = part))
+    private fun described(t: String) = find(hasContentDescription(t, substring = true))
+    private fun nodes() = rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()
+    private fun words() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }.distinct().joinToString(" | ")
+    private fun ring(label: String) = find(
+        SemanticsMatcher("ring saying $label") { n ->
+            n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
+                n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains(label, ignoreCase = true) }
+        },
+    )
+
+    /** Two taps on the same spot, [gap] ms apart, wherever the screen has got to by then. */
+    private fun doubleTap(node: SemanticsNodeInteraction, gap: Long = 120, across: Float = 0.5f) {
+        val b = node.fetchSemanticsNode().boundsInRoot
+        val at = Offset(b.left + b.width * across, b.center.y)
+        val root = rule.onAllNodes(isRoot())[0]
+        repeat(2) { i ->
+            root.performTouchInput { down(at) }
+            run(32)
+            root.performTouchInput { up() }
+            if (i == 0) run(gap)
+        }
+        run(900)
+    }
+
+    private fun seed(settings: AppSettings, daysAgo: Int = 0, planks: Boolean = false): Long = runBlocking {
+        app.container.settings.update { settings }
+        val press = gym.createExercise(Exercise(name = "Chest press", type = ExerciseType.WEIGHT_REPS))
+        val plank = gym.createExercise(Exercise(name = "Plank", type = ExerciseType.TIME))
+        val routine = gym.createRoutine("Push day")
+        (if (planks) listOf(plank) else listOf(press, plank)).forEach { gym.addToRoutine(routine, it) }
+        val id = gym.startWorkout(routine, 14.0)
+        if (daysAgo > 0) {
+            val w = gym.dao.workout(id)!!
+            gym.dao.updateWorkout(w.copy(epochDay = w.epochDay - daysAgo, startedAt = w.startedAt - daysAgo * 86_400_000L))
+        }
+        id
+    }
+
+    private fun launch(block: (ActivityScenario<MainActivity>) -> Unit) {
+        val main = Thread.currentThread()
+        val guard = thread(isDaemon = true) {
+            try {
+                Thread.sleep(150_000)
+                System.err.println("WATCHDOG " + main.stackTrace.take(40).joinToString("\nWATCHDOG "))
+                Runtime.getRuntime().halt(9)
+            } catch (_: InterruptedException) {
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                run(1200)
+                block(it)
+            }
+        } finally {
+            guard.interrupt()
+        }
+    }
+
+    private fun openSet(name: String) {
+        text("Resume").performClick()
+        run(900)
+        text(name).performClick()
+        run(1200)
+    }
+
+    /** On screen, big enough to hit, and not underneath anything's edge. */
+    private fun assertReachable(what: String, node: SemanticsNodeInteraction) {
+        val n = node.fetchSemanticsNode()
+        val root = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size
+        val b = n.boundsInRoot
+        val d = app.resources.displayMetrics.density
+        assertTrue("$what can't be reached: it's ${(b.width / d).toInt()} by ${(b.height / d).toInt()} dp at $b on a ${root.width} by ${root.height} screen", b.height / d >= 36 && b.width / d >= 36 && b.bottom <= root.height + 1 && b.top >= 0)
+    }
+
+    // ---------------------------------------------------------------- Turning the phone and large text
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun aSetCanBeStartedWithThePhoneOnItsSide() {
+        seed(plain.copy(countInSeconds = 0))
+        launch {
+            openSet("Chest press")
+            picture("sideways-start")
+            assertReachable("START", ring("START"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun aSetCanBeSavedWithThePhoneOnItsSide() {
+        val w = seed(plain.copy(countInSeconds = 0))
+        launch {
+            openSet("Chest press")
+            val set = runBlocking { gym.dao.workoutSets(w).first().id }
+            timers.startStopwatch(set, w)
+            run(1500)
+            runBlocking { timers.stopSetFromNotification() }
+            run(900)
+            picture("sideways-save")
+            assertReachable("Save set", text("Save set"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h740dp-450dpi")
+    fun theSetScreenWorksWithTheLargestText() {
+        RuntimeEnvironment.setFontScale(2f)
+        val w = seed(plain.copy(countInSeconds = 0))
+        launch {
+            openSet("Chest press")
+            picture("large-start")
+            assertReachable("START", ring("START"))
+            val set = runBlocking { gym.dao.workoutSets(w).first().id }
+            timers.startStopwatch(set, w)
+            run(1500)
+            runBlocking { timers.stopSetFromNotification() }
+            run(900)
+            picture("large-save")
+            assertReachable("Save set", text("Save set"))
+        }
+    }
+
+    @Test
+    fun turningThePhoneKeepsAHalfTypedReading() {
+        runBlocking { app.container.settings.update { plain } }
+        launch { s ->
+            text("Body").performClick()
+            run(1200)
+            scrollTo("Add reading").performClick()
+            run(1200)
+            val boxes = rule.onAllNodes(hasSetTextAction())
+            boxes[0].performTextReplacement("11")
+            boxes[2].performTextReplacement("46")
+            run(200)
+            s.recreate()
+            run(1500)
+            val typed = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() }
+            assertTrue("after turning the phone the boxes hold $typed", typed.contains("11") && typed.contains("46"))
+        }
+    }
+
+    private fun scrollTo(t: String): SemanticsNodeInteraction {
+        repeat(14) {
+            val found = rule.onAllNodes(hasText(t)).fetchSemanticsNodes()
+            val root = rule.onAllNodes(isRoot())[0]
+            val tall = root.fetchSemanticsNode().size.height
+            if (found.isNotEmpty() && found.last().boundsInRoot.let { it.height > 0 && it.bottom < tall * 0.86f }) return rule.onAllNodes(hasText(t))[found.size - 1]
+            root.performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f, durationMillis = 300) }
+            run(500)
+        }
+        throw AssertionError("Couldn't scroll to $t. Showing: ${words()}")
+    }
+
+    // ---------------------------------------------------------------- Double taps
+
+    @Test
+    fun doubleTappingNewRoutineMakesOneAndDoesNotCrash() {
+        runBlocking { app.container.settings.update { plain } }
+        launch {
+            text("Start workout").performClick()
+            run(900)
+            doubleTap(text("New routine"))
+            val made = runBlocking { gym.dao.allRoutines().size }
+            assertEquals("routines made", 1, made)
+        }
+    }
+
+    @Test
+    fun doubleTappingNewRoutineOnTheRoutinesTabMakesOne() {
+        runBlocking { app.container.settings.update { plain } }
+        launch {
+            text("Routines").performClick()
+            run(900)
+            doubleTap(text("New routine"))
+            assertEquals("routines made", 1, runBlocking { gym.dao.allRoutines().size })
+        }
+    }
+
+    @Test
+    fun doubleTappingSaveKeepsOneReading() {
+        runBlocking { app.container.settings.update { plain } }
+        launch {
+            text("Body").performClick()
+            run(1200)
+            scrollTo("Add reading").performClick()
+            run(1200)
+            rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("11")
+            run(200)
+            doubleTap(text("Save"))
+            assertEquals("readings saved", 1, runBlocking { app.container.body.dao.allEntries().size })
+        }
+    }
+
+    @Test
+    fun doubleTappingStartDoesNotLogAnEmptyHold() {
+        val w = seed(plain.copy(countInSeconds = 0), planks = true)
+        launch {
+            openSet("Plank")
+            doubleTap(ring("START"))
+            run(600)
+            val done = runBlocking { gym.dao.workoutSets(w).filter { it.isDone } }
+            picture("double-start")
+            assertTrue("logged as done: ${done.map { "${it.durationSec} s" }}", done.isEmpty())
+        }
+    }
+
+    @Test
+    fun doubleTappingSaveSetLeavesTheRestAlone() {
+        val w = seed(plain.copy(countInSeconds = 0))
+        launch {
+            openSet("Chest press")
+            val set = runBlocking { gym.dao.workoutSets(w).first().id }
+            val report = mutableListOf<String>()
+            listOf(0.15f to "left", 0.5f to "middle", 0.85f to "right").forEachIndexed { i, (across, name) ->
+                val next = runBlocking { gym.dao.workoutSets(w)[i].id }
+                timers.startStopwatch(next, w)
+                run(300)
+                runBlocking { timers.stopSetFromNotification() }
+                run(900)
+                if (i < 2) {
+                    doubleTap(text("Save set"), across = across)
+                    val c = timers.state.value.countdown
+                    report += "$name: " + (c?.let { "${it.totalMs / 1000} s" } ?: "no rest")
+                    timers.stopCountdown()
+                    run(400)
+                }
+            }
+            println("STRESS double Save set: $report, first=$set")
+            assertTrue("the rest should be 90 s: $report", report.all { it.endsWith("90 s") })
+        }
+    }
+
+    // ---------------------------------------------------------------- Coming back later
+
+    @Test
+    fun aWorkoutLeftOpenForDaysSaysSo() {
+        val id = seed(plain, daysAgo = 2)
+        launch {
+            val card = words()
+            picture("left-open")
+            text("Resume").performClick()
+            run(900)
+            val page = words()
+            println("STRESS left open. Today: $card. Workout: $page")
+            val day = LocalDate.now().minusDays(2)
+            fun says(s: String) = listOf("day", "ago", day.format(DateTimeFormatter.ofPattern("EEEE", Locale.UK)), day.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))).any { s.substringAfter("Workout in progress").substringBefore("Resume").contains(it) && it != "day" }
+            assertTrue("the card only says: ${card.substringAfter("Workout in progress").substringBefore("Resume")}", says(card))
+        }
+        assertTrue(id > 0)
+    }
+
+    @Test
+    fun setsLoggedTodayInAnOldWorkoutAreNotFiledUnderTheOldDay() {
+        val id = seed(plain, daysAgo = 2)
+        launch {
+            openSet("Chest press")
+            val today = LocalDate.now().toEpochDay()
+            val set = runBlocking { gym.dao.workoutSets(id).first().id }
+            runBlocking { gym.setDone(set, true); gym.finishWorkout(id) }
+            val filed = runBlocking { gym.dao.workout(id)!!.epochDay }
+            assertEquals("days out", 0L, today - filed)
+        }
+    }
+
+    @Test
+    fun todayIsTodayWhenTheAppHasBeenOpenOvernight() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Pago_Pago")) // UTC-11
+        runBlocking { app.container.settings.update { plain } }
+        val shown = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)
+        launch { s ->
+            text(LocalDate.now().format(shown))
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Kiritimati")) // UTC+14: at least a day later
+            s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            run(1200)
+            val real = LocalDate.now(ZoneId.of("Pacific/Kiritimati")).format(shown)
+            assertTrue("it's $real, but the page says: ${words().take(60)}", words().contains(real))
+        }
+    }
+
+    // ---------------------------------------------------------------- Notifications off
+
+    @Test
+    fun aWorkoutSaysWhenRestAlertsCannotReachYou() {
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        seed(plain)
+        launch {
+            openSet("Chest press")
+            timers.startRest(90, 1)
+            run(600)
+            assertTrue("nothing on the workout page mentions it: ${words()}", words().contains("otification", ignoreCase = true) || words().contains("alert", ignoreCase = true))
+        }
+    }
+
+    // ---------------------------------------------------------------- Editing
+
+    @Test
+    fun editingOneReadingLeavesTheOthersExactlyAsTheyWere() {
+        val (entry, weight) = runBlocking {
+            app.container.settings.update { plain }
+            app.container.body.ensureBuiltIns()
+            val m = app.container.body.dao.allMeasures()
+            val w = m.first { it.kind == MeasureKind.BODY_WEIGHT }.id
+            val fat = m.first { it.code == "fat" }.id
+            app.container.body.saveEntry(null, System.currentTimeMillis() - 86_400_000, mapOf(w to 71.25, fat to 20.0)) to w
+        }
+        launch {
+            text("Body").performClick()
+            run(1200)
+            scrollTo("Manage readings")
+            described("ptions").performClick()
+            run(500)
+            text("Edit").performClick()
+            run(1200)
+            val fatBox = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().indexOfFirst { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "20" }
+            rule.onAllNodes(hasSetTextAction())[fatBox].performTextReplacement("19")
+            run(300)
+            text("Save").performClick()
+            run(1200)
+            val now = runBlocking { app.container.body.dao.valuesFor(entry).first { it.measureId == weight }.value }
+            assertEquals("kg, though only the fat reading was changed", 71.25, now, 0.0001)
+        }
+    }
+
+    // ---------------------------------------------------------------- Restored nonsense
+
+    @Test
+    fun aBackupWithImpossibleDatesDoesNotStopTheAppOpening() {
+        runBlocking {
+            app.container.settings.update { plain }
+            app.container.backup.importData(
+                com.stoicstrides.exercitium.data.backup.BackupData(
+                    exercises = listOf(Exercise(id = 1, name = "x")),
+                    workouts = listOf(Workout(id = 1, epochDay = Long.MAX_VALUE, startedAt = Long.MAX_VALUE, endedAt = 1), Workout(id = 2, startedAt = Long.MIN_VALUE)),
+                    workoutExercises = listOf(WorkoutExercise(id = 1, workoutId = 2, exerciseId = 1)),
+                    sets = listOf(WorkoutSet(id = 1, workoutExerciseId = 1, weightKg = -5.0, reps = -3)),
+                ),
+            )
+        }
+        launch {
+            text("Resume").performClick()
+            run(900)
+            text("x").performClick()
+            run(900)
+            assertTrue(words().isNotEmpty())
+        }
+    }
+
+    // ---------------------------------------------------------------- Screen reader
+
+    @Test
+    fun everythingThatCanBeTappedHasAName() {
+        seed(plain)
+        val problems = sortedSetOf<String>()
+        fun check(page: String) {
+            val d = app.resources.displayMetrics.density
+            fun all(n: SemanticsNode): String = (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + listOfNotNull(n.config.getOrNull(SemanticsProperties.StateDescription), n.config.getOrNull(SemanticsActions.OnClick)?.label)).joinToString(" ")
+            nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height > 0 }.forEach { n ->
+                val name = all(n).trim()
+                if (name.isEmpty()) problems += "$page: no name for a ${(n.size.width / d).toInt()} by ${(n.size.height / d).toInt()} dp button at ${n.boundsInRoot.center.let { "${(it.x / d).toInt()},${(it.y / d).toInt()}" }}"
+                else if (n.touchBoundsInRoot.let { it.height / d < 40 || it.width / d < 40 }) problems += "$page: \"$name\" is only ${(n.touchBoundsInRoot.width / d).toInt()} by ${(n.touchBoundsInRoot.height / d).toInt()} dp"
+            }
+        }
+        launch {
+            check("Today")
+            text("Routines").performClick(); run(900); check("Routines")
+            text("Body").performClick(); run(900); check("Body")
+            text("Settings").performClick(); run(900)
+            repeat(9) {
+                check("Settings")
+                rule.onAllNodes(isRoot())[0].performTouchInput { swipeUp(startY = height * 0.75f, endY = height * 0.25f, durationMillis = 300) }
+                run(500)
+            }
+            text("Today").performClick(); run(900)
+            openSet("Chest press"); check("Set")
+            timers.startRest(90, 1); run(500); check("Rest")
+            described("Overview of all sets").performClick(); run(1200); check("Overview")
+        }
+        println("STRESS names: ${problems.joinToString("; ")}")
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun aPausedRestCanBeResumedInTheApp() {
+        seed(plain)
+        launch {
+            openSet("Chest press")
+            timers.startRest(90, 1)
+            timers.toggleCountdownPause() // Pause on the notification
+            run(900)
+            assertEquals(CountdownKind.REST, timers.state.value.countdown?.kind)
+            val left = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis())
+            assertTrue("$left", left > 80_000)
+            assertTrue("no way to carry on with the rest: ${words()}", listOf("Resume", "Go", "Carry on").any { w -> nodes().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == w } } })
+        }
+    }
+}
