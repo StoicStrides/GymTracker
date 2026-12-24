@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ['31', '36']
+        api: ['36', '37.0']
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the released APKs

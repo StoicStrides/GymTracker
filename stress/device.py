@@ -19,7 +19,7 @@ def adb(*a, t=90):
 def sh(c, t=90): return adb("shell", c, t=t)
 def now(): return int(sh("date +%s%3N").split()[-1])
 def pid(): return sh(f"pidof {PKG}").strip()
-def result(name, ok, why=""): print(f"RESULT {name} | {'PASS' if ok is True else 'FAIL' if ok is False else 'INFO'} | {why}"[:2600], flush=True)
+def result(name, ok, why=""): print(f"RESULT {name} | {'PASS' if ok is True else 'FAIL' if ok is False else 'INFO'} | {why}".replace('\n', ' ')[:2600], flush=True)
 
 def wait_boot():
     adb("wait-for-device", t=300)
@@ -83,10 +83,9 @@ def rows(q):
     finally: c.close()
 def push_db(c):
     c.commit(); c.execute("pragma wal_checkpoint(truncate)"); c.execute("pragma journal_mode=delete"); c.commit(); c.close()
-    uid = sh(f"stat -c %u {DATA}")
     sh(f"rm -f {DATA}/databases/exercitium.db-wal {DATA}/databases/exercitium.db-shm")
-    adb("push", f"{T}/e.db", f"{DATA}/databases/exercitium.db")
-    sh(f"chown {uid}:{uid} {DATA}/databases/exercitium.db; chmod 660 {DATA}/databases/exercitium.db; restorecon -R {DATA}")
+    # Written into the app's own file, so its owner and labels stay exactly as Android made them.
+    adb("push", f"{T}/e.db", "/data/local/tmp/seed.db"); sh(f"cat /data/local/tmp/seed.db > {DATA}/databases/exercitium.db; rm /data/local/tmp/seed.db")
 def insert(c, table, **v):
     for _, col, typ, notnull, dflt, _ in c.execute(f"pragma table_info({table})").fetchall():
         if col not in v and notnull and dflt is None and col != "id": v[col] = "" if "TEXT" in typ else 0
@@ -120,9 +119,10 @@ def set_timer(state):
     f = f"{T}/timers.xml"
     body = "" if state is None else f'    <string name="state">{html.escape(json.dumps(state))}</string>\n'
     open(f, "w").write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n{body}</map>\n")
-    uid = sh(f"stat -c %u {DATA}")
-    sh(f"mkdir -p {DATA}/shared_prefs; chown {uid}:{uid} {DATA}/shared_prefs"); adb("push", f, f"{DATA}/shared_prefs/timers.xml")
-    sh(f"chown {uid}:{uid} {DATA}/shared_prefs/timers.xml; chmod 660 {DATA}/shared_prefs/timers.xml; restorecon -R {DATA}/shared_prefs")
+    adb("push", f, "/data/local/tmp/t.xml")
+    if "No such" in sh(f"ls {DATA}/shared_prefs/timers.xml"):  # let the app make its own first
+        uid = sh(f"stat -c %u {DATA}"); sh(f"mkdir -p {DATA}/shared_prefs; touch {DATA}/shared_prefs/timers.xml; chown -R {uid}:{uid} {DATA}/shared_prefs; chmod 771 {DATA}/shared_prefs; chmod 660 {DATA}/shared_prefs/timers.xml; chcon --reference={DATA}/databases {DATA}/shared_prefs {DATA}/shared_prefs/timers.xml")
+    sh(f"cat /data/local/tmp/t.xml > {DATA}/shared_prefs/timers.xml")
 def rest(sec, kind="REST", set_id=5, label="Rest"):
     end = now() + sec * 1000 + 6000
     set_timer({"countdown": {"kind": kind, "label": label, "totalMs": sec * 1000, "endAt": end, "setId": set_id, "workoutId": 2}})
@@ -149,6 +149,7 @@ def crashes(lines=26):
     keep = [re.sub(r"^E/AndroidRuntime\(\s*\d+\): ", "", l) for l in d.splitlines()]
     keep = [l for l in keep if "exercitium" in l or "Exception" in l or "Caused" in l or "Error" in l or l.startswith("\tat androidx.") ]
     return " / ".join(x.strip()[:150] for x in keep[:lines])
+def theme(): return sh(f"grep -c CANDY_PINK {DATA}/files/datastore/settings.preferences_pb")
 def clear_log(): sh("logcat -b all -c")
 def cleanup():
     sh("rm -f /data/local/tmp/fill*; cmd deviceidle unforce; dumpsys battery reset; settings put global low_power 0; cmd notification set_dnd off")
@@ -228,8 +229,8 @@ def wrong_file():
     after = count(); result("Restore, wrong .json chosen by hand: data survives", after == before if c else None, f"picker={a} file={b} question={w[:220]} before={before} after={after}")
 def upgrades():
     for old in OLD:
-        v = re.search(r"\d+\.\d+\.\d+", old).group(0); sh(f"am force-stop {PKG}"); adb("uninstall", PKG); o = adb("install", "-g", old, t=180); clear_log(); seed(); before = count(); early = crashes(); clear_log(); ver = rows("pragma user_version"); u = adb("install", "-r", APK, t=180); launch(); w = words(); sh(f"am force-stop {PKG}"); after = count(); keep = rows("select weightKg, reps, durationSec from sets where id=1")
-        result(f"update {v} to 0.9.0 keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"db version {ver}->{rows('pragma user_version')} old app crashed first={bool(early)} {early[:500]} before={before} after={after} set 1={keep} page={w[:70]} crash={crashes()[:2000]}")
+        v = re.search(r"\d+\.\d+\.\d+", old).group(0); sh(f"am force-stop {PKG}"); adb("uninstall", PKG); o = adb("install", "-g", old, t=180); clear_log(); seed(); launch(); tap("Settings"); candy = tap("Candy pink"); home(); time.sleep(1); sh(f"am force-stop {PKG}"); before = count(); early = crashes(); clear_log(); ver = rows("pragma user_version"); u = adb("install", "-r", APK, t=180); launch(); w = words(); sh(f"am force-stop {PKG}"); after = count(); keep = rows("select weightKg, reps, durationSec from sets where id=1")
+        result(f"update {v} to 0.9.0 keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"theme chosen={candy} kept={theme()} db version {ver}->{rows('pragma user_version')} old app crashed first={bool(early)} {early[:500]} before={before} after={after} set 1={keep} page={w[:70]} crash={crashes()[:2000]}")
 
 wait_boot()
 print("DEVICE", sh("getprop ro.build.version.release"), "API", sh("getprop ro.build.version.sdk"), sh("getprop ro.product.cpu.abilist"), flush=True)

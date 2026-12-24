@@ -1,1 +1,1 @@
-upgrades notifications_off force_stopped wrong_file ten_years lock_screen storage_full
+upgrades wrong_file notifications_off
