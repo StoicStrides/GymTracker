@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [36]
+        api: ['36', '37.0']
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the released APKs
@@ -31,13 +31,13 @@ jobs:
           ls
       - name: Start the emulator
         run: |
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$SDK/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-3[6-9][^ ]*google_apis;x86_64' | sort -u || true
           yes | "$SDK/sdkmanager" --install platform-tools emulator "system-images;android-${{ matrix.api }};google_apis;x86_64" > /tmp/sdk.log 2>&1 || tail -5 /tmp/sdk.log
           echo no | "$SDK/avdmanager" create avd -n t -d pixel_6 -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --force
-          echo "disk.dataPartition.size=4G" >> ~/.android/avd/t.avd/config.ini
+          echo "disk.dataPartition.size=4G" >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 3 > /tmp/emu.log 2>&1 &
       - name: Attack
         run: |
