@@ -216,6 +216,17 @@ class StressDataTest {
         assertTrue("and the app still works", repo.createRoutine("Another") > 0)
     }
 
+    @Test
+    fun anUnreadablePhotoIsAnOrdinaryErrorNotACrash() = runBlocking {
+        listOf("text" to "not a photo".toByteArray(), "empty" to ByteArray(0), "cut off" to byteArrayOf(-1, -40, -1, -32, 0, 16)).forEach { (what, bytes) ->
+            val f = File(context.cacheDir, "photo.jpg").apply { writeBytes(bytes) }
+            val e = runCatching { com.stoicstrides.exercitium.data.sheet.SheetReader.load(context, Uri.fromFile(f)) }.exceptionOrNull()
+            assertTrue("$what: $e", e is Exception) // what BodyEntryScreen catches, to show "Couldn't read that image"
+        }
+        val gone = runCatching { com.stoicstrides.exercitium.data.sheet.SheetReader.load(context, Uri.parse("content://gone/1")) }.exceptionOrNull()
+        assertTrue("$gone", gone is Exception)
+    }
+
     // ---------------------------------------------------------------- Lists and history
 
     @Test

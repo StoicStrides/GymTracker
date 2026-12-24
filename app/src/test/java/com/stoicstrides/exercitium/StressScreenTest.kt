@@ -344,7 +344,13 @@ class StressScreenTest {
             run(400)
             text("Finish workout").performClick()
             run(500)
-            doubleTap(text("Finish"), 40)
+            // The question is a window of its own, so tap there first, then whatever is underneath.
+            val b = text("Finish")
+            val screen = rule.onAllNodes(isRoot())[0]
+            b.performClick()
+            run(40)
+            screen.performTouchInput { down(Offset(width * 0.8f, height * 0.6f)); up() }
+            run(1500)
             println("STRESS double Finish: ${words().take(300)}")
             assertTrue(runBlocking { gym.dao.workout(w)!!.endedAt } != null)
             assertEquals(1, runBlocking { gym.dao.workoutSets(w).size })
@@ -435,6 +441,61 @@ class StressScreenTest {
             run(1200)
             val real = LocalDate.now(ZoneId.of("Pacific/Kiritimati")).format(shown)
             assertTrue("it's $real, but the page says: ${words().take(60)}", words().contains(real))
+        }
+    }
+
+    private fun keepsScreenOn(): Boolean {
+        fun any(v: android.view.View): Boolean = v.keepScreenOn || (v is android.view.ViewGroup && (0 until v.childCount).any { any(v.getChildAt(it)) })
+        return rule.onAllNodes(isRoot()).fetchSemanticsNodes().mapNotNull { (it.root as? ViewRootForTest)?.view?.rootView }.any { any(it) }
+    }
+
+    @Test
+    fun aForgottenWorkoutLetsTheScreenSleep() {
+        val id = seed(plain)
+        runBlocking {
+            val set = gym.dao.workoutSets(id).first().id
+            gym.setDone(set, true)
+            gym.editSet(set) { it.copy(completedAt = System.currentTimeMillis() - 3 * 3_600_000) }
+            gym.dao.workout(id)!!.let { gym.dao.updateWorkout(it.copy(startedAt = it.startedAt - 4 * 3_600_000)) }
+        }
+        launch {
+            text("Resume").performClick()
+            run(1500)
+            assertTrue("nothing done for three hours, no timer running, and the screen is still being kept on", !keepsScreenOn())
+        }
+    }
+
+    @Test
+    fun everyBodyReadingCanStillBeCorrected() {
+        val oldest = System.currentTimeMillis() - 24L * 7 * 86_400_000
+        runBlocking {
+            app.container.settings.update { plain }
+            app.container.body.ensureBuiltIns()
+            val w = app.container.body.dao.allMeasures().first { it.kind == MeasureKind.BODY_WEIGHT }.id
+            repeat(25) { app.container.body.saveEntry(null, oldest + it * 7L * 86_400_000, mapOf(w to 70.0 + it / 10.0)) }
+        }
+        val want = java.time.Instant.ofEpochMilli(oldest).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK))
+        launch {
+            text("Body").performClick()
+            run(1500)
+            val all = words() // the page isn't lazy, so everything on it is here
+            assertTrue("weekly readings for six months: the first ($want) can't be opened, changed or deleted", all.contains(want))
+        }
+    }
+
+    @Test
+    fun turningThePhoneMidSetKeepsTheTimer() {
+        val w = seed(plain.copy(countInSeconds = 0))
+        launch { s ->
+            openSet("Chest press")
+            ring("START").performClick()
+            run(1200)
+            val started = timers.state.value.stopwatch?.startedAt
+            s.recreate()
+            run(1200)
+            ring("STOP")
+            assertEquals(started, timers.state.value.stopwatch?.startedAt)
+            assertTrue(w > 0)
         }
     }
 
