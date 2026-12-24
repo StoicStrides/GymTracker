@@ -570,6 +570,40 @@ class StressScreenTest {
         }
     }
 
+    @Test
+    fun aBackupWithNonsenseSettingsStillOpensEveryPage() {
+        val nonsense = """{"app":"Exercitium","formatVersion":6,"settings":{"restSeconds":-5,"countInSeconds":-3,"stopOffsetSeconds":99999,
+            "customTimers":[-1,0,2147483647],"accentHex":"not a colour","colorOverrides":{"DARK_ACADEMIA.LIGHT.TEXT":"#12","x":"y"},
+            "weightStepsKg":[-5,0,1e300],"lastBackupAtMillis":9223372036854775807,"vibration":"EARTHQUAKE"},"data":{}}"""
+        seed(plain)
+        runBlocking {
+            val read = com.stoicstrides.exercitium.data.backup.BackupCodec.decode(nonsense) as com.stoicstrides.exercitium.data.backup.DecodeResult.Ok
+            val rows = app.container.backup.exportData()
+            app.container.backup.restore(read.backup.copy(data = rows)).getOrThrow()
+        }
+        launch {
+            listOf("Settings", "Body", "Routines", "Today").forEach { text(it).performClick(); run(900) }
+            openSet("Chest press")
+            ring("START").performClick()
+            run(900)
+            assertTrue(words().contains("Chest press"))
+        }
+    }
+
+    @Test
+    fun aBackupWithEnormousTextIsRefusedRatherThanStoppingTheAppOpening() {
+        val r = runBlocking {
+            app.container.settings.update { plain }
+            app.container.backup.restore(
+                com.stoicstrides.exercitium.data.backup.BackupFile(
+                    data = com.stoicstrides.exercitium.data.backup.BackupData(workouts = listOf(Workout(id = 1, routineName = "x".repeat(5_000_000), startedAt = System.currentTimeMillis()))),
+                ),
+            )
+        }
+        val opens = runCatching { runBlocking { gym.dao.activeWorkout() } }
+        assertTrue("restore said $r, and then reading it gave ${opens.exceptionOrNull()?.javaClass?.simpleName}", r.isFailure || opens.isSuccess)
+    }
+
     // ---------------------------------------------------------------- Screen reader
 
     @Test
