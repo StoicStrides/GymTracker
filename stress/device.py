@@ -19,7 +19,7 @@ def adb(*a, t=90):
 def sh(c, t=90): return adb("shell", c, t=t)
 def now(): return int(sh("date +%s%3N").split()[-1])
 def pid(): return sh(f"pidof {PKG}").strip()
-def result(name, ok, why=""): print(f"RESULT {name} | {'PASS' if ok is True else 'FAIL' if ok is False else 'INFO'} | {why}"[:900], flush=True)
+def result(name, ok, why=""): print(f"RESULT {name} | {'PASS' if ok is True else 'FAIL' if ok is False else 'INFO'} | {why}"[:2600], flush=True)
 
 def wait_boot():
     adb("wait-for-device", t=300)
@@ -130,7 +130,9 @@ def rest(sec, kind="REST", set_id=5, label="Rest"):
 def timer():
     x = html.unescape(sh(f"cat {DATA}/shared_prefs/timers.xml")); m = re.search(r"\{.*\}", x, re.S)
     return json.loads(m.group(0)) if m else {}
-def alarm(): return bool(re.search(rf"{re.escape(PKG)}[^\n]*TIMER_ALARM|TIMER_ALARM", sh("dumpsys alarm | grep -A3 'exercitium' | head -60")))
+def alarm():
+    """Waiting now, not in Android's history of past ones."""
+    return bool(re.search(r"(?:RTC_WAKEUP|RTC) #\d+: Alarm\{[^}]*" + re.escape(PKG), sh("dumpsys alarm")))
 def shown():
     d = sh("dumpsys notification --noredact")
     out = []
@@ -141,8 +143,12 @@ def shown():
     return sorted(set(out))
 def sleep_until(ms):
     while now() < ms: time.sleep(1)
-def crashes():
-    return re.findall(r"FATAL EXCEPTION.*?(?=\n\S*\s*$|\Z)", sh(f"logcat -d -b crash | grep -A6 'Process: {PKG}' | head -12"), re.S) or sh(f"logcat -d -b crash | grep -A4 'Process: {PKG}' | cut -c1-220 | head -8")
+def crashes(lines=26):
+    d = sh("logcat -d -b crash -v brief")
+    if PKG not in d: return ""
+    keep = [re.sub(r"^E/AndroidRuntime\(\s*\d+\): ", "", l) for l in d.splitlines()]
+    keep = [l for l in keep if "exercitium" in l or "Exception" in l or "Caused" in l or "Error" in l or l.startswith("\tat androidx.") ]
+    return " / ".join(x.strip()[:150] for x in keep[:lines])
 def clear_log(): sh("logcat -b all -c")
 def cleanup():
     sh("rm -f /data/local/tmp/fill*; cmd deviceidle unforce; dumpsys battery reset; settings put global low_power 0; cmd notification set_dnd off")
@@ -173,8 +179,9 @@ def restarted():
     sleep_until(end + 8000); s = shown(); launch(); d = rows("select completedAt from sets where id=7"); w = words()
     result("phone restarted mid-plank: the plank isn't lost without a word", bool(s) or (d and d[0][0] is not None) or "Plank" in w, f"shown={s} ticked={d} page={w[:200]}")
 def notifications_off():
-    seed(); rest(30); home(); sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS"); end = now() + 30000; time.sleep(2); p = pid(); sleep_until(timer().get("countdown", {}).get("endAt", end) + 3000)
-    v = sh("dumpsys vibrator_manager | grep -i exercitium | tail -3"); result("permission taken away mid-rest: some alert still comes", bool(shown()) or bool(v), f"process after revoke={p or 'killed'} shown={shown()} vibration={v or 'none'}")
+    seed(); rest(30); home(); at = sh("date +%H:%M:%S"); sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS"); end = now() + 30000; time.sleep(2); p = pid(); sleep_until(timer().get("countdown", {}).get("endAt", end) + 3000)
+    v = sh("dumpsys vibrator_manager | grep -i exercitium | tail -1")[:18]; late = v[6:14] > at
+    result("permission taken away mid-rest: some alert still comes", bool(shown()) or late, f"process after revoke={p or 'killed'} shown={shown()} last vibration {v or 'none'}, permission taken away {at}")
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 def do_not_disturb():
     seed(); end = rest(20); home(); sh("cmd notification set_dnd priority"); sleep_until(end + 3000)
@@ -193,7 +200,7 @@ def storage_full():
     sh("i=0; while dd if=/dev/zero of=/data/local/tmp/fill$i bs=4k count=64 2>/dev/null; do i=$((i+1)); [ $i -gt 900 ] && break; done", t=200)
     left = sh("df -k /data | tail -1").split()[3]; sleep_until(end + 5000); s = shown(); c = crashes(); launch(); w1 = words(); tap("Resume"); w2 = words()
     c2 = crashes(); sh("rm -f /data/local/tmp/fill*"); time.sleep(1); sh(f"am force-stop {PKG}"); d = rows("select completedAt from sets where id=7"); ok = rows("pragma integrity_check"); launch(); after = words()
-    result("storage full when a plank ends", bool(d and d[0][0]) and not c, f"free={left} KB alert={s} ticked={d} crash={c} later crash={str(c2)[:300]}")
+    result("storage full when a plank ends", bool(d and d[0][0]) and not c, f"free={left} KB alert={s} ticked={d} crash={c} later crash={c2[:900]}")
     result("storage full: nothing damaged once there's room", ok == [("ok",)] and "Workout in progress" in after, f"integrity={ok} counts={count()} page={after[:80]} while full: {w1[:60]} / {w2[:60]}")
 def damaged_db():
     seed(); before = count(); sh(f"am force-stop {PKG}"); sh(f"dd if=/dev/urandom of={DATA}/databases/exercitium.db bs=4096 count=2 conv=notrunc"); clear_log(); launch(); w = words(); fs = sh(f"ls -la {DATA}/databases | cut -c1-120"); sh(f"am force-stop {PKG}")
@@ -207,27 +214,27 @@ def lock_screen():
     leaks = [x for x in ("Settings", "Routines", "Body") if x in w.split(" | ")]
     result("locked mid-workout: only the workout shows", not leaks, f"page={w[:200]} {l}"); sh("input keyevent 4"); time.sleep(2); w = words()
     result("locked: Back returns to the lock screen, not into the app", not any(x in w.split(" | ") for x in ("Settings", "Routines")), w[:160])
-    sh("am start -n %s/.LauncherAcademia --el open_workout 1" % PKG); time.sleep(3); w = words(); result("locked: another app can't open old workouts", "32 kg" not in w or "Chest press" not in w, w[:200])
+    sh("am start -n %s/.MainActivity --el open_workout 1" % PKG); time.sleep(3); w = words(); result("locked: another app can't open old workouts", "32 kg" not in w or "Chest press" not in w, w[:200])
     sh("locksettings clear --old 1234"); wake()
 def icon_switch():
     seed(); rest(40); tap("Settings"); a = tap("Candy pink"); home(); time.sleep(3); q = sh(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep {PKG}"); p = pid(); al = alarm(); r = sh(f"dumpsys activity recents | grep -c {PKG}"); launch(); w = words()
     result("theme switched mid-rest: one icon, timer and app survive", q.count("/") == 1 and al and bool(w), f"tapped={a} icons={q.split()} alarm={al} process={p or 'killed'} recents={r} page={w[:80]}")
 def ten_years():
-    seed(big=2500); sh(f"am force-stop {PKG}"); o = sh(f"am start -W -n {PKG}/.LauncherAcademia"); m = re.search(r"TotalTime: (\d+)", o); a = m and int(m.group(1)); time.sleep(3); tap("Resume"); t = time.time(); tap("Chest press"); w = words()
+    seed(big=2500); sh(f"am force-stop {PKG}"); o = sh(f"am start -W -n {PKG}/.MainActivity"); m = re.search(r"TotalTime: (\d+)", o); a = m and int(m.group(1)); time.sleep(3); tap("Resume"); t = time.time(); tap("Chest press"); w = words()
     result("60,000 sets: opens and shows the set page", "START" in w.upper(), f"cold start {a} ms, counts={count()} page={w[:100]}")
 def wrong_file():
     seed(active=False); before = count(); open(f"{T}/notes.json", "w").write('{"name":"some-app","version":"1.0"}'); adb("push", f"{T}/notes.json", "/sdcard/Download/notes.json")
-    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/notes.json"); launch(); tap("Settings"); scroll(9); a = tap("Restore"); time.sleep(3); b = tap("notes.json", part=True); time.sleep(2); w = words(); c = tap("Restore", last=True); time.sleep(3); sh(f"am force-stop {PKG}")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/notes.json"); launch(); tap("Settings"); [scroll() for _ in range(16) if not any(x == "Restore" for x, _, _ in ui())]; a = tap("Restore"); time.sleep(3); b = tap("notes.json", part=True); time.sleep(2); w = words(); c = tap("Restore", last=True); time.sleep(3); sh(f"am force-stop {PKG}")
     after = count(); result("Restore, wrong .json chosen by hand: data survives", after == before if c else None, f"picker={a} file={b} question={w[:220]} before={before} after={after}")
 def upgrades():
     for old in OLD:
-        v = re.search(r"\d+\.\d+\.\d+", old).group(0); sh(f"am force-stop {PKG}"); adb("uninstall", PKG); o = adb("install", "-g", old, t=180); clear_log(); seed(); before = count(); u = adb("install", "-r", APK, t=180); launch(); w = words(); sh(f"am force-stop {PKG}"); after = count(); keep = rows("select weightKg, reps, durationSec from sets where id=1")
-        result(f"update {v} to 0.9.0 keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"{o.splitlines()[-1]}/{u.splitlines()[-1]} before={before} after={after} set 1={keep} page={w[:70]} crash={str(crashes())[:200]}")
+        v = re.search(r"\d+\.\d+\.\d+", old).group(0); sh(f"am force-stop {PKG}"); adb("uninstall", PKG); o = adb("install", "-g", old, t=180); clear_log(); seed(); before = count(); early = crashes(); clear_log(); ver = rows("pragma user_version"); u = adb("install", "-r", APK, t=180); launch(); w = words(); sh(f"am force-stop {PKG}"); after = count(); keep = rows("select weightKg, reps, durationSec from sets where id=1")
+        result(f"update {v} to 0.9.0 keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"db version {ver}->{rows('pragma user_version')} old app crashed first={bool(early)} {early[:500]} before={before} after={after} set 1={keep} page={w[:70]} crash={crashes()[:2000]}")
 
 wait_boot()
 print("DEVICE", sh("getprop ro.build.version.release"), "API", sh("getprop ro.build.version.sdk"), sh("getprop ro.product.cpu.abilist"), flush=True)
 print("INSTALL", adb("install", "-r", "-g", APK, t=240).splitlines()[-1], flush=True)
-only = os.environ.get("ONLY", "").split()
+only = open("stress/only.txt").read().split() if os.path.exists("stress/only.txt") else []
 for f in [killed_dark_doze, killed_hold, slow_wake, force_stopped, updated, notifications_off, do_not_disturb, clock_back, midnight, reps_question, icon_switch, wrong_file, damaged_db, storage_full, ten_years, lock_screen, restarted, upgrades]:
     if only and f.__name__ not in only: continue
     t = time.time()
