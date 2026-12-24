@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -195,7 +196,8 @@ class StressScreenTest {
         launch {
             openSet("Chest press")
             picture("sideways-start")
-            assertReachable("START", ring("START"))
+            val high = ring("START").fetchSemanticsNode().boundsInRoot.height / app.resources.displayMetrics.density
+            assertTrue("the START ring is only $high dp across, too small to show its own label", high >= 100)
         }
     }
 
@@ -267,41 +269,85 @@ class StressScreenTest {
 
     // ---------------------------------------------------------------- Double taps
 
+    /** Real double taps are anywhere from about 40 to 300 ms apart. */
+    private val gaps = listOf(16L, 40L, 80L, 150L, 220L, 300L)
+
     @Test
     fun doubleTappingNewRoutineMakesOneAndDoesNotCrash() {
         runBlocking { app.container.settings.update { plain } }
+        val made = mutableListOf<String>()
         launch {
-            text("Start workout").performClick()
-            run(900)
-            doubleTap(text("New routine"))
-            val made = runBlocking { gym.dao.allRoutines().size }
-            assertEquals("routines made", 1, made)
+            gaps.forEach { gap ->
+                val before = runBlocking { gym.dao.allRoutines().size }
+                text("Start workout").performClick()
+                run(900)
+                doubleTap(text("New routine"), gap)
+                made += "$gap ms: ${runBlocking { gym.dao.allRoutines().size } - before}"
+                repeat(4) { if (!words().contains("Start workout | ")) { rule.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().size.let { n -> if (n > 0) rule.onAllNodes(hasContentDescription("Back"))[n - 1].performClick() }; run(700) } }
+            }
         }
+        println("STRESS double New routine from Start: $made")
+        assertTrue("routines made: $made", made.all { it.endsWith(": 1") })
     }
 
     @Test
     fun doubleTappingNewRoutineOnTheRoutinesTabMakesOne() {
         runBlocking { app.container.settings.update { plain } }
+        val made = mutableListOf<String>()
         launch {
-            text("Routines").performClick()
-            run(900)
-            doubleTap(text("New routine"))
-            assertEquals("routines made", 1, runBlocking { gym.dao.allRoutines().size })
+            gaps.take(4).forEach { gap ->
+                val before = runBlocking { gym.dao.allRoutines().size }
+                text("Routines").performClick()
+                run(900)
+                doubleTap(text("New routine").takeIf { it.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick) != null } ?: find(SemanticsMatcher("button") { n -> n.config.getOrNull(SemanticsActions.OnClick) != null && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "New routine" } }), gap)
+                made += "$gap ms: ${runBlocking { gym.dao.allRoutines().size } - before}"
+                repeat(3) { rule.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().size.let { n -> if (n > 0) { rule.onAllNodes(hasContentDescription("Back"))[n - 1].performClick(); run(700) } } }
+            }
         }
+        println("STRESS double New routine on Routines: $made")
+        assertTrue("routines made: $made", made.all { it.endsWith(": 1") })
     }
 
     @Test
     fun doubleTappingSaveKeepsOneReading() {
         runBlocking { app.container.settings.update { plain } }
+        val made = mutableListOf<String>()
         launch {
             text("Body").performClick()
             run(1200)
-            scrollTo("Add reading").performClick()
-            run(1200)
-            rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("11")
-            run(200)
-            doubleTap(text("Save"))
-            assertEquals("readings saved", 1, runBlocking { app.container.body.dao.allEntries().size })
+            gaps.forEach { gap ->
+                val before = runBlocking { app.container.body.dao.allEntries().size }
+                rule.onAllNodes(hasText("Body")).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.let { n -> rule.onAllNodes(isRoot())[0].performTouchInput { down(n.boundsInRoot.center); up() } }
+                run(900)
+                scrollTo("Add reading").performClick()
+                run(1200)
+                rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("11")
+                run(200)
+                doubleTap(text("Save"), gap)
+                made += "$gap ms: ${runBlocking { app.container.body.dao.allEntries().size } - before}"
+                rule.onAllNodes(isRoot())[0].performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.8f, durationMillis = 200) }
+                run(600)
+            }
+        }
+        println("STRESS double Save reading: $made")
+        assertTrue("readings saved: $made", made.all { it.endsWith(": 1") })
+    }
+
+    @Test
+    fun doubleTappingDiscardOrFinishIsSafe() {
+        val w = seed(plain)
+        launch {
+            openSet("Chest press")
+            runBlocking { gym.setDone(gym.dao.workoutSets(w).first().id, true) }
+            run(400)
+            described("Workout options").performClick()
+            run(400)
+            text("Finish workout").performClick()
+            run(500)
+            doubleTap(text("Finish"), 40)
+            println("STRESS double Finish: ${words().take(300)}")
+            assertTrue(runBlocking { gym.dao.workout(w)!!.endedAt } != null)
+            assertEquals(1, runBlocking { gym.dao.workoutSets(w).size })
         }
     }
 
@@ -421,7 +467,10 @@ class StressScreenTest {
         launch {
             text("Body").performClick()
             run(1200)
-            scrollTo("Manage readings")
+            repeat(5) {
+                rule.onAllNodes(isRoot())[0].performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.3f, durationMillis = 300) }
+                run(400)
+            }
             described("ptions").performClick()
             run(500)
             text("Edit").performClick()
