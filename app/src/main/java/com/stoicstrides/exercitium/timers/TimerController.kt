@@ -56,6 +56,10 @@ class TimerController(
     private val finishing = Mutex()
 
     init {
+        // A timer started before the app kept note of the clock: note it now.
+        if (sinceBoot != null && _state.value.let { it.clockLead == null && (it.countdown != null || it.stopwatch != null) }) {
+            change { it.copy(clockLead = clock() - sinceBoot.invoke(), boot = bootCount()) }
+        }
         // After a restart: set the alarm and notification again, or finish what ended meanwhile.
         val t = _state.value
         val end = t.countdown?.endAt

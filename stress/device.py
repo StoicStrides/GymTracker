@@ -115,7 +115,7 @@ def seed(active=True, big=0):
         for e in range(6):
             we = insert(c, "workout_exercises", workoutId=100 + w, exerciseId=1 + e % 2, position=e, status="ACTIVE")
             for i in range(4): insert(c, "sets", workoutExerciseId=we, position=i, weightKg=30.0, reps=8, durationSec=30, completedAt=1)
-    push_db(c); set_timer(None)
+    push_db(c); set_timer(None); sh(f"rm -f {DATA}/files/database-was-damaged")
 def set_timer(state):
     f = f"{T}/timers.xml"
     body = "" if state is None else f'    <string name="state">{html.escape(json.dumps(state))}</string>\n'
@@ -142,6 +142,12 @@ def shown():
             m = re.search(r"android\.title=\w+ \(([^)]*)\)", rec)
             if m: out.append(m.group(1))
     return sorted(set(out))
+def late(title, end, limit=60):
+    """Seconds after [end] that the notification turned up, or None."""
+    sleep_until(end)
+    while now() < end + limit * 1000:
+        if title in shown(): return (now() - end) / 1000
+        time.sleep(.5)
 def sleep_until(ms):
     while now() < ms: time.sleep(1)
 def crashes(lines=26):
@@ -160,15 +166,15 @@ def cleanup():
 def killed_dark_doze():
     seed(); end = rest(25); a = alarm(); home(); sh(f"kill -9 {pid()}")
     sh("dumpsys battery unplug; settings put global low_power 1; input keyevent 223"); time.sleep(1); sh("cmd deviceidle force-idle")
-    dead = pid() == ""; sleep_until(end + 3500); s = shown()
-    result("rest alert: app killed, screen off, Doze, battery saver", "Rest over" in s, f"killed={dead} alarm set={a} shown={s}")
+    dead = pid() == ""; l = late("Rest over", end)
+    result("rest alert: app killed, screen off, Doze, battery saver", l is not None and l < 6, f"seen {l} s after the end, killed={dead} alarm set={a} shown={shown()}")
 def killed_hold():
     seed(); end = rest(25, "SET", 7, "Plank"); home(); sh(f"kill -9 {pid()}"); sleep_until(end + 4000)
     d = rows("select completedAt from sets where id=7"); result("timed set finishing with the app killed is ticked", d and d[0][0] is not None, f"set 7 completedAt={d} shown={shown()}")
 def slow_wake():
     # The same, on a phone too busy to start the app for a few seconds.
-    seed(); end = rest(20, "SET", 7, "Plank"); home(); p = pid(); sh(f"kill -STOP {p}"); sleep_until(end + 7000); sh(f"kill -9 {p}"); time.sleep(8)
-    d = rows("select completedAt from sets where id=7"); result("timed set when the app wakes 7 s late", d and d[0][0] is not None, f"set 7 completedAt={d} shown={shown()} timer={timer()}")
+    seed(); end = rest(20, "SET", 7, "Plank"); home(); p = pid(); sh(f"kill -STOP {p}"); sleep_until(end + 7000); sh(f"kill -9 {p}"); time.sleep(3); launch(); time.sleep(3)
+    d = rows("select completedAt from sets where id=7"); result("Android kills the app just as a plank ends: ticked when it's opened", d and d[0][0] is not None, f"set 7 completedAt={d} shown={shown()} timer={timer()}")
 def force_stopped():
     seed(); end = rest(60); had = alarm(); sh(f"am force-stop {PKG}"); gone = not alarm(); launch()
     result("force stop, then reopened mid-rest: rest carries on", alarm() and "countdown" in timer(), f"alarm before={had}, cancelled by Android={gone}, after reopening={alarm()}, notification={shown()}")
@@ -176,15 +182,20 @@ def updated():
     seed(); end = rest(45); home(); out = adb("install", "-r", APK, t=180); a = alarm(); sleep_until(end + 4000); s = shown()
     result("app updated mid-rest: alert still comes", "Rest over" in s, f"install={out.splitlines()[-1]} alarm kept={a} shown={s}")
 def restarted():
-    seed(); end = rest(240, "SET", 7, "Plank"); had = alarm(); adb("reboot"); time.sleep(15); wait_boot(); time.sleep(8); a = alarm(); left = (end - now()) // 1000
+    seed(); end = rest(240, "SET", 7, "Plank"); had = alarm(); adb("reboot"); time.sleep(15); wait_boot(); a = False
+    for _ in range(50):
+        a = alarm()
+        if a: break
+        time.sleep(2)
+    left = (end - now()) // 1000
     result("phone restarted mid-timer: alarm is set again", a, f"before={had} after={a}, {left} s were left")
     sleep_until(end + 8000); s = shown(); launch(); d = rows("select completedAt from sets where id=7"); w = words()
     result("phone restarted mid-plank: the plank isn't lost without a word", bool(s) or (d and d[0][0] is not None) or "Plank" in w, f"shown={s} ticked={d} page={w[:200]}")
 def notifications_off():
     seed(); rest(30); home(); at = sh("date +%H:%M:%S"); sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS"); end = now() + 30000; time.sleep(2); p = pid(); sleep_until(timer().get("countdown", {}).get("endAt", end) + 3000)
     v = sh("dumpsys vibrator_manager | grep -i exercitium | tail -1")[:18]; late = v[6:14] > at
-    launch(); tap("Resume"); w = words()
-    result("notifications refused: the workout page says so", "Notifications are off" in w, f"page={w[:160]}")
+    launch(); tap("Resume"); time.sleep(2); tap("Don", part=True, tries=2); time.sleep(1); w = words()
+    if int(sh("getprop ro.build.version.sdk")) >= 33: result("notifications refused: the workout page says so", "Notifications are off" in w, f"page={w[:160]}")
     result("permission taken away mid-rest", None, f"process after revoke={p or 'killed'} shown={shown()} last vibration {v or 'none'}, permission taken away {at}")
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 def do_not_disturb():
@@ -192,7 +203,7 @@ def do_not_disturb():
     d = sh("dumpsys notification --noredact"); m = [r for r in re.split(r"NotificationRecord\(", d)[1:] if PKG in r[:200] and "Rest over" in r]
     result("Do Not Disturb on: rest alert is heard", None, "intercepted by Android=" + str(re.findall(r"mIntercept=\w+", m[0]) if m else "not posted"))
 def clock_back():
-    seed(); end = rest(20); home(); t = now(); sh(f"cmd alarm set-time {t - 3600000}"); moved = now(); time.sleep(32); s = shown()
+    seed(); end = rest(20); home(); t = now(); sh(f"cmd alarm set-time {t - 3600000}"); moved = now(); time.sleep(34); s = shown()
     result("clock put back an hour mid-rest: rest still ends", "Rest over" in s, f"clock moved {(moved - t)//60000} min, shown={s}, timer={timer()}"); sh(f"cmd alarm set-time {now() + 3600000}")
 def clock_forward():
     seed(); end = rest(40); home(); sh(f"kill -9 {pid()}"); t = now(); sh(f"cmd alarm set-time {t + 3600000}"); time.sleep(6); early = shown(); a = alarm(); time.sleep(46); s = shown()

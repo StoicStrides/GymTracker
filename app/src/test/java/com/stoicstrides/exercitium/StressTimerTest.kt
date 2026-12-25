@@ -210,6 +210,16 @@ class StressTimerTest {
     }
 
     @Test
+    fun aTimerFromTheVersionBeforeAlsoFollowsTheClock() {
+        timers.startRest(300, 1) // saved without a note of the clock
+        val t = following()
+        pass(10_000)
+        now += 60 * 60_000
+        t.followClock()
+        assertEquals(290_000, TimerMath.remainingMs(t.state.value.countdown!!, now))
+    }
+
+    @Test
     fun smallCorrectionsToTheClockChangeNothing() {
         val t = following()
         t.startRest(90, 1)
