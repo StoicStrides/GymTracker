@@ -25,8 +25,8 @@ class TimerReceiver : BroadcastReceiver() {
                     ACTION_ALARM -> timers.onAlarm()
                     ACTION_ADD_15 -> timers.addTime(15)
                     ACTION_STOP -> timers.stopCountdownFromNotification()
-                    // Starting the app has already set the timers going again.
-                    Intent.ACTION_BOOT_COMPLETED -> Unit
+                    // Starting the app set the timers going again. This waits for one that ended meanwhile to be saved.
+                    Intent.ACTION_BOOT_COMPLETED -> timers.onAlarm()
                     Intent.ACTION_TIME_CHANGED -> timers.followClock()
                     ACTION_CANCEL_STOPWATCH -> timers.cancelStopwatch()
                     ACTION_PAUSE_RESUME -> timers.toggleCountdownPause()
