@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.stoicstrides.exercitium.ui.safeScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +78,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class BodyViewModel(val body: BodyRepository, private val gym: GymRepository) : ViewModel() {
+class BodyViewModel(val body: BodyRepository, private val gym: GymRepository) : ViewModel(safeScope()) {
     private val sharing = SharingStarted.WhileSubscribed(5_000)
     val measures = body.dao.observeMeasures().stateIn(viewModelScope, sharing, emptyList())
     val entries = combine(body.dao.observeEntries(), body.dao.observeValues()) { e, v -> BodyStats.join(e, v) }
@@ -277,9 +279,11 @@ fun BodyScreen(settings: AppSettings, onOpenEntry: (Long) -> Unit, onImport: (St
 
         if (entries.isNotEmpty()) {
             ExCard(title = "History") {
-                entries.take(20).forEach { e ->
+                var show by rememberSaveable { mutableIntStateOf(20) }
+                entries.take(show).forEach { e ->
                     EntryRow(e, active, unit, onEdit = { onOpenEntry(e.entry.id) }, onDelete = { deleting = e })
                 }
+                if (entries.size > show) ExButton("Show more", onClick = { show += 30 }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
             }
         }
 
@@ -465,7 +469,7 @@ private fun MeasureDialog(m: BodyMeasure?, used: Boolean, vm: BodyViewModel, onD
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it.take(200) },
                     label = { Text("Name, such as Bone mass") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

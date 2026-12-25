@@ -34,7 +34,9 @@ object RungLogic {
     /** Every kilogram (or 2.5 lb), plus this exercise's own recent weights in between. */
     fun dial(unit: GymWeightUnit, history: List<ExerciseSetRow>, also: Collection<Double>): Rungs {
         val step = if (unit == GymWeightUnit.KILOGRAMS) 1.0 else 2.5
+        // Follows heavier weights up, but not a slip of the finger: past the limit it's one stop of its own.
         val top = maxOf(if (unit == GymWeightUnit.KILOGRAMS) 200.0 else 450.0, Units.gymValue(also.maxOrNull() ?: 0.0, unit) + step * 20)
+            .coerceAtMost(if (unit == GymWeightUnit.KILOGRAMS) 1_000.0 else 2_000.0)
         val base = (0..(top / step).toInt()).map { Units.gymValueToKg(it * step, unit) }
         return withOwn(base, history, also)
     }

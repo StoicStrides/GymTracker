@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.LEFT_OPEN_MS
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.rememberUpdatedState
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -122,6 +125,8 @@ fun WorkoutScreen(
     settings: AppSettings,
     gymVm: GymViewModel,
     onClose: () -> Unit,
+    /** Opens another workout in place of this one. */
+    onReplace: (Long) -> Unit,
 ) {
     val vm: WorkoutViewModel = viewModel(key = "workout-$workoutId", factory = WorkoutViewModel.factory(workoutId))
     val state by vm.state.collectAsStateWithLifecycle()
@@ -136,6 +141,7 @@ fun WorkoutScreen(
             // Active workouts open in the focused flow; Overview shows every exercise and set.
             var overview by rememberSaveable { mutableStateOf(false) }
             BackHandler(enabled = overview && st.ui.active) { overview = false }
+            LeftOpenQuestion(st.ui, vm, onClose, onReplace)
             val timers by vm.timers.state.collectAsStateWithLifecycle()
             val fx = com.stoicstrides.exercitium.ui.fx.LocalFx.current
             Box(Modifier.fillMaxSize().screenBackground()) {
@@ -201,7 +207,8 @@ private fun WorkoutContent(
     var dialog by remember { mutableStateOf<WorkoutDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    if (ui.active) KeepScreenOn()
+    val timing by vm.timers.state.collectAsStateWithLifecycle()
+    if (ui.active) KeepScreenOn(timing.countdown != null || timing.stopwatch != null, listOf(ui.sets, timing))
     val requestNotifications = LocalRequestNotifications.current
     LaunchedEffect(ui.active) { if (ui.active) requestNotifications() }
 
@@ -240,6 +247,7 @@ private fun WorkoutContent(
             },
         )
 
+        if (ui.active) AlertsOffNote(vm.timers, settings, ui.workout.id)
         if (ui.active) {
             val (done, total) = WorkoutLogic.exercisesDone(ui.exercises.map { it.entry }, ui.sets)
             ProgressLine(done, total)
@@ -514,7 +522,58 @@ internal fun workoutSubtitle(ui: WorkoutUi): String {
         }
     }
     val minutes = ((now - ui.workout.startedAt) / 60_000).coerceAtLeast(0)
+    // From another day, the time alone would look like today's.
+    if (minutes >= 12 * 60) return "Started ${start.format(DateTimeFormatter.ofPattern("EEE d MMM 'at' HH:mm", Locale.UK))}"
     return "Started ${start.format(DateTimeFormatter.ofPattern("HH:mm", Locale.UK))} · $minutes min"
+}
+
+/**
+ * Asked when a workout is opened hours after anything was last done in it: carrying on would file
+ * today's sets under the day it began. If nothing was ever ticked, it just begins now.
+ */
+@Composable
+private fun LeftOpenQuestion(ui: WorkoutUi, vm: WorkoutViewModel, onClose: () -> Unit, onReplace: (Long) -> Unit) {
+    var carriedOn by rememberSaveable(ui.workout.id) { mutableLongStateOf(0L) }
+    var old by remember(ui.workout.id) { mutableStateOf(false) }
+    val latest by rememberUpdatedState(ui)
+    // Asked on opening the page or coming back to it, never in the middle of using it.
+    LifecycleResumeEffect(ui.workout.id) {
+        val now = System.currentTimeMillis()
+        old = latest.leftOpen(now) && now - carriedOn > LEFT_OPEN_MS
+        onPauseOrDispose { }
+    }
+    if (!old || !ui.active) return
+    val ticked = ui.sets.count { it.isDone }
+    if (ticked == 0) {
+        LaunchedEffect(ui.workout.id) {
+            vm.beginToday()
+            old = false
+        }
+        return
+    }
+    val c = Ex.colors
+    val day = LocalDate.ofEpochDay(ui.workout.epochDay).format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK))
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = c.surfaceRaised,
+        title = { Text("Still open from $day", style = Ex.type.title, color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "${if (ticked == 1) "1 set is" else "$ticked sets are"} ticked. Anything you add now goes down under that day too.",
+                    style = Ex.type.body,
+                    color = c.text,
+                )
+                ExButton("Finish it and start fresh", onClick = { vm.finishOld(startAgain = true) { new -> if (new != null) onReplace(new) else onClose() } }, modifier = Modifier.fillMaxWidth())
+                ExButton("Just finish it", onClick = { vm.finishOld(startAgain = false) { onClose() } }, kind = ButtonKind.Secondary, modifier = Modifier.fillMaxWidth())
+                ExButton("Carry on with it", onClick = {
+                    carriedOn = System.currentTimeMillis()
+                    old = false
+                }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {},
+    )
 }
 
 @Composable

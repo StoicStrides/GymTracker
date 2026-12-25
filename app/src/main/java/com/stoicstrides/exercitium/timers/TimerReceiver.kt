@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.timers
 
+import com.stoicstrides.exercitium.data.StorageTrouble
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,18 +10,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Receives the timer alarm and the +15 s / Skip buttons on the notification. Not exported. */
+/**
+ * Receives the timer alarm, the buttons on the notifications, and news that the phone has restarted
+ * or had its clock changed. Not exported, so no other app can press the buttons.
+ */
 class TimerReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val timers = (context.applicationContext as ExercitiumApp).container.timers
         val pending = goAsync()
-        scope.launch {
+        scope.launch(StorageTrouble.handler) {
             try {
                 when (intent.action) {
                     ACTION_ALARM -> timers.onAlarm()
                     ACTION_ADD_15 -> timers.addTime(15)
-                    ACTION_STOP -> timers.stopCountdown()
+                    ACTION_STOP -> timers.stopCountdownFromNotification()
+                    // Starting the app has already set the timers going again.
+                    Intent.ACTION_BOOT_COMPLETED -> Unit
+                    Intent.ACTION_TIME_CHANGED -> timers.followClock()
                     ACTION_CANCEL_STOPWATCH -> timers.cancelStopwatch()
                     ACTION_PAUSE_RESUME -> timers.toggleCountdownPause()
                     ACTION_STOPWATCH_PAUSE_RESUME -> timers.toggleStopwatchPause()

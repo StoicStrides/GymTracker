@@ -1,5 +1,10 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -153,6 +158,7 @@ internal fun SetPage(
     val done = ownSets.filter { it.isDone }
     val previous = done.lastOrNull() ?: lastTime[exerciseId].orEmpty().lastOrNull()
     var sheet by remember { mutableStateOf<OptionsSheet?>(null) }
+    var startedTap by remember { mutableLongStateOf(0L) }
 
     // ---- The timers behind the ring
     val rest = timers.countdown?.takeIf { it.kind == CountdownKind.REST && mode == SetMode.REST }
@@ -212,7 +218,9 @@ internal fun SetPage(
             .graphicsLayer { translationX = swipe.offset.value },
     ) {
         val cardHeight = (maxHeight * 0.36f).coerceIn(188.dp, 262.dp)
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 4.dp)) {
+        // In a short window (two apps on screen, or a phone on its side) the page scrolls instead of squashing.
+        val short = maxHeight < 500.dp
+        Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 18.dp, vertical = 4.dp)) {
             SetHeader(info, open, here) { sheet = OptionsSheet.EXERCISE }
             Spacer(Modifier.height(8.dp))
 
@@ -261,7 +269,7 @@ internal fun SetPage(
             val turn = maxOf(180, ((rest?.totalMs ?: 0L) + 59_999) / 60_000 * 60).toInt()
             TimerRing(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (short) Modifier.height(250.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
                     .graphicsLayer {
@@ -308,6 +316,8 @@ internal fun SetPage(
                 },
                 onTap = {
                     when {
+                        // The second half of a double tap on START isn't a STOP.
+                        mode == SetMode.RUNNING && System.nanoTime() - startedTap < 600_000_000L -> Unit
                         mode == SetMode.ASK -> {
                             Buzz.press()
                             onDialog(WorkoutDialog.Entry(set.id, SetField.DURATION))
@@ -322,6 +332,7 @@ internal fun SetPage(
                         }
                         else -> {
                             // With a count-in, "3" is the first thing felt.
+                            startedTap = System.nanoTime()
                             if (settings.countInSeconds == 0) Buzz.go()
                             vm.startSet(info, settings)
                         }
@@ -332,8 +343,13 @@ internal fun SetPage(
             // ---- Below the ring
             when (mode) {
                 SetMode.REST -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ExButton("−15 s", onClick = { vm.timers.addTime(-15) }, kind = ButtonKind.Secondary, haptic = { Buzz.tick() }, modifier = Modifier.weight(1f))
-                    ExButton("+15 s", onClick = { vm.timers.addTime(15) }, kind = ButtonKind.Secondary, haptic = { Buzz.tick() }, modifier = Modifier.weight(1f))
+                    if (rest?.running == false) {
+                        // Paused from the notification.
+                        ExButton("Resume", onClick = { vm.timers.resumeCountdown() }, kind = ButtonKind.Secondary, haptic = { Buzz.firm() }, modifier = Modifier.weight(2f))
+                    } else {
+                        ExButton("−15 s", onClick = { vm.timers.addTime(-15) }, kind = ButtonKind.Secondary, haptic = { Buzz.tick() }, modifier = Modifier.weight(1f))
+                        ExButton("+15 s", onClick = { vm.timers.addTime(15) }, kind = ButtonKind.Secondary, haptic = { Buzz.tick() }, modifier = Modifier.weight(1f))
+                    }
                     ExButton("Skip", onClick = { vm.timers.stopCountdown() }, modifier = Modifier.weight(1f))
                 }
                 SetMode.RUNNING -> ExButton(
@@ -361,7 +377,11 @@ internal fun SetPage(
             if (mode == SetMode.READY || mode == SetMode.REST) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Go straight into the next set after rest", style = Ex.type.bodySmall, color = Ex.colors.text, modifier = Modifier.weight(1f))
-                    Switch(checked = settings.autoNextSet, onCheckedChange = { on -> onChangeSettings { it.copy(autoNextSet = on) } })
+                    Switch(
+                        checked = settings.autoNextSet,
+                        onCheckedChange = { on -> onChangeSettings { it.copy(autoNextSet = on) } },
+                        modifier = Modifier.semantics { contentDescription = "Go straight into the next set after rest" },
+                    )
                 }
             }
             if (mode != SetMode.ASK) {

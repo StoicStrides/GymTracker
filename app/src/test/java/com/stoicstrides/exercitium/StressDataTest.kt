@@ -96,6 +96,13 @@ class StressDataTest {
     }
 
     @Test
+    fun aBackupWithEnormousTextIsRefused() {
+        // Android can store a text this long but not read it back, so the app could never open again.
+        val text = BackupCodec.encode(BackupFile(data = BackupData(workouts = listOf(Workout(id = 1, routineName = "x".repeat(5_000_000))))))
+        assertEquals(DecodeResult.NotABackup, BackupCodec.decode(text))
+    }
+
+    @Test
     fun cutOffBackupIsRefused() = runBlocking {
         history()
         val whole = BackupCodec.encode(BackupFile(data = backups.exportData()))
@@ -134,6 +141,7 @@ class StressDataTest {
         val timedSet = backup.data.sets.first().id
         // The phone: the same ids, but that set is being timed right now.
         val timers = TimerController(context, repo, settings, { now })
+        backups = BackupManager(context, settings, db, onReplaced = timers::stopAll) // as the app sets it up
         timers.startStopwatch(timedSet, 1L)
         now += 5 * 60_000
         backups.restore(backup).getOrThrow()
@@ -179,10 +187,57 @@ class StressDataTest {
     @Test
     fun aFailedBackupNeverRuinsTheOneItWasReplacing() = runBlocking {
         history()
-        val target = file("only-backup.json", BackupCodec.encode(BackupFile(data = backups.exportData())))
-        assertTrue(BackupCodec.decode(target.readText()) is DecodeResult.Ok)
-        writeThrough(target, 300, silent = false)
-        assertTrue("the old backup is now ${target.length()} bytes of nothing", BackupCodec.decode(target.readText()) is DecodeResult.Ok)
+        val old = BackupCodec.encode(BackupFile(data = backups.exportData()))
+        val target = file("only-backup.json", old)
+        repeat(40) { repo.createExercise(Exercise(name = "Another exercise $it")) } // so the new one is bigger
+        // A stick with room for the old backup and no more. Each time the file is opened, it's emptied first.
+        val uri = Uri.parse("content://files/only-backup.json")
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { Flaky(target, old.toByteArray().size, silent = false) }
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { target.inputStream() }
+        val said = backups.writeTo(uri).exceptionOrNull()?.message.orEmpty()
+        assertEquals("said: $said", old, target.readText())
+        assertTrue(said, said.contains("storage is full") && said.contains("unharmed"))
+    }
+
+    @Test
+    fun aRestoreCanBeUndone() = runBlocking {
+        history()
+        val mine = backups.exportData()
+        val hers = BackupFile(data = BackupData(exercises = listOf(Exercise(id = 1, name = "Hers"))))
+        backups.restore(hers).getOrThrow()
+        assertEquals("Hers", repo.dao.allExercises().single().name)
+        val kept = backups.readKept(BackupManager.Kept.BEFORE_RESTORE).getOrThrow() as DecodeResult.Ok
+        backups.restore(kept.backup).getOrThrow()
+        assertEquals(mine, backups.exportData())
+        // And changing your mind again works too.
+        val again = backups.readKept(BackupManager.Kept.BEFORE_RESTORE).getOrThrow() as DecodeResult.Ok
+        assertEquals("Hers", again.backup.data.exercises.single().name)
+    }
+
+    @Test
+    fun aRestoreThatCannotBeUndoneDoesNotHappen() = runBlocking {
+        history()
+        val before = counts()
+        File(context.filesDir, "safety").apply { deleteRecursively(); writeText("in the way") } // no copy can be made
+        val r = backups.restore(BackupFile(data = BackupData()))
+        assertTrue(r.isFailure && r.exceptionOrNull()!!.message!!.contains("Nothing was changed"))
+        assertEquals(before, counts())
+        File(context.filesDir, "safety").delete()
+        Unit
+    }
+
+    @Test
+    fun aHugeFileIsRefusedWithoutReadingItAll() = runBlocking {
+        val uri = Uri.parse("content://files/film.json")
+        var given = 0L
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+            object : java.io.InputStream() {
+                override fun read() = 32
+                override fun read(b: ByteArray, off: Int, len: Int): Int { given += len; return len }
+            }
+        }
+        assertTrue(backups.read(uri).exceptionOrNull()!!.message!!.contains("too large"))
+        assertTrue("read ${given / 1_000_000} MB", given < 110_000_000)
     }
 
     // ---------------------------------------------------------------- Storage
@@ -199,6 +254,11 @@ class StressDataTest {
         opened.close()
         val kept = real.parentFile!!.listFiles().orEmpty().any { it.length() >= junk.size && it.readBytes().contentEquals(junk) }
         assertTrue("opening gave $outcome and the damaged file was ${if (kept) "kept" else "deleted"}", kept)
+        assertTrue("and the person is told", com.stoicstrides.exercitium.data.db.KeepDamaged.found.value)
+        com.stoicstrides.exercitium.data.db.KeepDamaged.load(context)
+        assertTrue("even after the app is closed and opened", com.stoicstrides.exercitium.data.db.KeepDamaged.found.value)
+        com.stoicstrides.exercitium.data.db.KeepDamaged.told(context)
+        assertFalse(com.stoicstrides.exercitium.data.db.KeepDamaged.found.value)
     }
 
     private fun fill() = db.fillStorage()
@@ -210,8 +270,7 @@ class StressDataTest {
         val big = BackupData(exercises = (1L..4000L).map { Exercise(id = it, name = "Exercise number $it ".repeat(20)) })
         fill()
         val r = backups.restore(BackupFile(data = big))
-        assertTrue(r.isFailure)
-        println("STRESS full storage: restore said ${r.exceptionOrNull()?.message}")
+        assertTrue("said: ${r.exceptionOrNull()?.message}", r.exceptionOrNull()?.message.orEmpty().contains("storage is full. Nothing was changed"))
         assertEquals(before, counts())
         assertTrue("and the app still works", repo.createRoutine("Another") > 0)
     }

@@ -31,7 +31,10 @@ abstract class GymDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): GymDatabase =
-            Room.databaseBuilder(context.applicationContext, GymDatabase::class.java, "exercitium.db")
+            Room.databaseBuilder(context.applicationContext, GymDatabase::class.java, NAME)
+                .openHelperFactory(KeepDamaged(context.applicationContext))
                 .build()
+
+        const val NAME = "exercitium.db"
     }
 }

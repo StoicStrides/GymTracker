@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui
 
+import com.stoicstrides.exercitium.data.backup.BackupManager
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -20,14 +21,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class MainViewModel(private val container: AppContainer) : ViewModel() {
+/** A backup waiting for a yes, beside what this phone has now. */
+data class RestoreQuestion(val backup: BackupFile, val hereWorkouts: Int, val hereReadings: Int)
+
+class MainViewModel(private val container: AppContainer) : ViewModel(safeScope()) {
 
     /** Null until the first read from disk, so the first frame never shows the wrong theme. */
     val settings: StateFlow<AppSettings?> = container.settings.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val _pendingRestore = MutableStateFlow<BackupFile?>(null)
-    val pendingRestore: StateFlow<BackupFile?> = _pendingRestore.asStateFlow()
+    private val _pendingRestore = MutableStateFlow<RestoreQuestion?>(null)
+    val pendingRestore: StateFlow<RestoreQuestion?> = _pendingRestore.asStateFlow()
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
@@ -46,12 +50,34 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun inspectBackup(uri: Uri) {
+    private val _undoFrom = MutableStateFlow<Long?>(null)
+
+    /** When the phone's own data was last set aside by a restore, or null if there's nothing to undo. */
+    val undoFrom: StateFlow<Long?> = _undoFrom.asStateFlow()
+
+    /** When the copy of the last backup kept inside the app was made. */
+    val lastBackupCopy: Long? get() = container.backup.keptCopies()[BackupManager.Kept.LAST_BACKUP]
+
+    private fun refreshKept() {
+        _undoFrom.value = container.backup.keptCopies()[BackupManager.Kept.BEFORE_RESTORE]
+    }
+
+    init {
+        refreshKept()
+    }
+
+    fun inspectBackup(uri: Uri) = inspect { container.backup.read(uri) }
+
+    fun inspectKept(kept: BackupManager.Kept) = inspect { container.backup.readKept(kept) }
+
+    private fun inspect(read: suspend () -> Result<DecodeResult>) {
         viewModelScope.launch {
-            container.backup.read(uri)
+            read()
                 .onSuccess { result ->
                     when (result) {
-                        is DecodeResult.Ok -> _pendingRestore.value = result.backup
+                        is DecodeResult.Ok -> container.backup.exportData().let { here ->
+                            _pendingRestore.value = RestoreQuestion(result.backup, here.workouts.size, here.bodyEntries.size)
+                        }
                         is DecodeResult.TooNew -> _messages.send(
                             "This backup was made by a newer version of Exercitium. Update the app first.",
                         )
@@ -67,12 +93,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun confirmRestore() {
-        val backup = _pendingRestore.value ?: return
+        val backup = _pendingRestore.value?.backup ?: return
         _pendingRestore.value = null
         viewModelScope.launch {
             container.backup.restore(backup)
-                .onSuccess { _messages.send("Restored from backup") }
+                .onSuccess { _messages.send("Restored from backup. To undo it, see Backup in Settings.") }
                 .onFailure { _messages.send("Restore failed: ${it.message ?: "unknown error"}") }
+            refreshKept()
         }
     }
 

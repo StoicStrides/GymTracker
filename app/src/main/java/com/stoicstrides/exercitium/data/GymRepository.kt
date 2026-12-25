@@ -62,6 +62,7 @@ class GymRepository(
         val e = dao.exercise(exerciseId) ?: return@withTransaction
         if (dao.workoutUsage(exerciseId) > 0) {
             dao.updateExercise(e.copy(archived = true))
+            dao.takeOutOfRoutines(exerciseId)
         } else {
             dao.deleteExerciseGoals(exerciseId)
             dao.deleteExercise(e)
@@ -271,15 +272,18 @@ class GymRepository(
     }
 
     /** Puts a deleted set back exactly as it was (undo). */
-    suspend fun restoreSet(set: WorkoutSet) {
-        if (dao.workoutExercise(set.workoutExerciseId) != null && dao.set(set.id) == null) dao.insertSet(set)
+    suspend fun restoreSet(set: WorkoutSet) = db.withTransaction {
+        val we = dao.workoutExercise(set.workoutExerciseId) ?: return@withTransaction
+        // Once a workout is finished it only holds ticked sets.
+        if (!set.isDone && dao.workout(we.workoutId)?.endedAt != null) return@withTransaction
+        if (dao.set(set.id) == null) dao.insertSet(set)
     }
 
     /**
      * Finishes the workout as performed: unticked sets are dropped and exercises with nothing
      * ticked are marked skipped.
      */
-    suspend fun finishWorkout(workoutId: Long) = db.withTransaction {
+    suspend fun finishWorkout(workoutId: Long, at: Long = clock()) = db.withTransaction {
         val w = dao.workout(workoutId) ?: return@withTransaction
         dao.deleteUnfinishedSets(workoutId)
         dao.workoutExercises(workoutId).forEach { we ->
@@ -287,7 +291,15 @@ class GymRepository(
                 dao.updateWorkoutExercise(we.copy(status = ExerciseStatus.SKIPPED))
             }
         }
-        dao.updateWorkout(w.copy(endedAt = clock()))
+        dao.updateWorkout(w.copy(endedAt = at))
+    }
+
+    /** A workout that was opened on another day but never used simply begins now. */
+    suspend fun beginToday(workoutId: Long) = db.withTransaction {
+        val w = dao.workout(workoutId) ?: return@withTransaction
+        if (w.endedAt == null && dao.workoutSets(workoutId).none { it.isDone }) {
+            dao.updateWorkout(w.copy(epochDay = today().toEpochDay(), startedAt = clock()))
+        }
     }
 
     // ---- Goals ----

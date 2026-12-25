@@ -81,8 +81,15 @@ private sealed interface DaySheet {
 fun CalendarCard(settings: AppSettings, gymVm: GymViewModel, onOpenWorkout: (Long) -> Unit) {
     val c = Ex.colors
     val view = LocalView.current
-    val today = remember { LocalDate.now() }
+    val today by gymVm.today.collectAsStateWithLifecycle()
     var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
+    // A new month begins: move on to it, unless an older one is being looked at.
+    var seen by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
+    LaunchedEffect(today) {
+        val current = YearMonth.from(today).toString()
+        if (monthText == seen || YearMonth.parse(monthText) > YearMonth.from(today)) monthText = current
+        seen = current
+    }
     val month = YearMonth.parse(monthText)
     val weekCount by gymVm.weekGymDays.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<DaySheet?>(null) }

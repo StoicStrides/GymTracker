@@ -21,6 +21,8 @@ data class Countdown(
     val workoutId: Long? = null,
     /** When a count-in is used, the moment the real timing starts. */
     val startsAt: Long? = null,
+    /** It has ended and said so, but its set couldn't be saved yet. */
+    val alerted: Boolean = false,
 ) {
     val running: Boolean get() = endAt != null
 }
@@ -40,8 +42,12 @@ data class Stopwatch(
 data class TimerState(
     val countdown: Countdown? = null,
     val stopwatch: Stopwatch? = null,
-    /** A set stopped from the notification, waiting for its reps in the app. */
+    /** A set that has been stopped, waiting for its reps. Saved, so closing the app doesn't lose it. */
     val askSetId: Long? = null,
+    /** The clock less the time since the phone started, when a timer was last set: shows if the clock is changed. */
+    val clockLead: Long? = null,
+    /** Which start of the phone [clockLead] belongs to. */
+    val boot: Int = 0,
 )
 
 object TimerMath {
@@ -79,6 +85,12 @@ object TimerMath {
         if (c.running) c else c.copy(endAt = now + max(0L, c.remainingMs ?: 0L), remainingMs = null)
 
     fun elapsedMs(s: Stopwatch, now: Long): Long = s.accumulatedMs + (s.startedAt?.let { max(0L, now - it) } ?: 0L)
+
+    /** Moves every time along with the clock, when somebody changes it. */
+    fun shift(t: TimerState, by: Long): TimerState = t.copy(
+        countdown = t.countdown?.let { c -> c.copy(endAt = c.endAt?.plus(by), startsAt = c.startsAt?.plus(by)) },
+        stopwatch = t.stopwatch?.let { s -> s.copy(startedAt = s.startedAt?.plus(by)) },
+    )
 
     fun pause(s: Stopwatch, now: Long): Stopwatch =
         if (!s.running) s else s.copy(startedAt = null, accumulatedMs = elapsedMs(s, now))

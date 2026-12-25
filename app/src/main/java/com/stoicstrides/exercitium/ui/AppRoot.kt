@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.stoicstrides.exercitium.data.StorageTrouble
+import com.stoicstrides.exercitium.data.backup.BackupManager
+import com.stoicstrides.exercitium.data.db.KeepDamaged
+import kotlinx.coroutines.delay
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import android.Manifest
 import android.content.pm.PackageManager
@@ -196,8 +202,12 @@ fun AppRoot(
     fun push(route: Route) {
         if (stack.lastOrNull() != route) stack.add(route)
     }
+    val holder = rememberSaveableStateHolder()
     fun pop() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (stack.size <= 1) return
+        val gone = stack.removeAt(stack.lastIndex)
+        // What was typed survives the phone turning, but not leaving the page.
+        if (gone is Route.BodyEntryPage) holder.removeState(gone.toString())
     }
     val openWorkout: (Long) -> Unit = { id ->
         // Opening a workout from a routine page replaces the routine page.
@@ -229,10 +239,9 @@ fun AppRoot(
     val fx = remember { com.stoicstrides.exercitium.ui.fx.Fx() }
     CompositionLocalProvider(com.stoicstrides.exercitium.ui.fx.LocalFx provides fx, LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
         Box(Modifier.fillMaxSize().screenBackground()) {
-            val holder = rememberSaveableStateHolder()
             // Over the lock screen, only the workout in progress is shown: nothing else in the app.
             if (lockedWorkoutId != null) {
-                WorkoutScreen(workoutId = lockedWorkoutId, settings = settings, gymVm = gymVm, onClose = onLeaveLocked)
+                WorkoutScreen(workoutId = lockedWorkoutId, settings = settings, gymVm = gymVm, onClose = onLeaveLocked, onReplace = {})
             } else AnimatedContent(
                 targetState = stack.size to stack.last(),
                 modifier = Modifier.fillMaxSize(),
@@ -271,6 +280,10 @@ fun AppRoot(
                             settings = settings,
                             gymVm = gymVm,
                             onClose = ::pop,
+                            onReplace = { id ->
+                                pop()
+                                push(Route.WorkoutPage(id))
+                            },
                         )
                         Route.StartPage -> StartWorkoutScreen(
                             settings = settings,
@@ -340,8 +353,22 @@ fun AppRoot(
         }
     }
 
+    // Keeps the date right past midnight and after coming back to the app.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                gymVm.refreshToday()
+                delay(60_000)
+            }
+        }
+    }
+
+    TroubleDialogs(vm, onRestore)
+
     val pending by vm.pendingRestore.collectAsStateWithLifecycle()
-    pending?.let { backup ->
+    pending?.let { question ->
+        val backup = question.backup
         AlertDialog(
             onDismissRequest = vm::cancelRestore,
             containerColor = c.surfaceRaised,
@@ -350,7 +377,8 @@ fun AppRoot(
                 Text(
                     "Made ${formatBackupDate(backup.createdAtMillis)}" +
                         (if (backup.appVersion.isNotBlank()) " with version ${backup.appVersion}" else "") +
-                        ".\n\nEverything on this phone will be replaced with what's in the backup.",
+                        ".\n\nIt holds ${backup.contents()}. This phone has ${question.hereWorkouts.of("workout")} and ${question.hereReadings.of("body reading")}." +
+                        "\n\nEverything on this phone will be replaced. You can undo that afterwards, in Settings.",
                     style = Ex.type.body,
                     color = c.text,
                 )
@@ -418,6 +446,8 @@ private fun TabsPage(
                         onBackup = onBackup,
                         onRestore = onRestore,
                         onOpenColours = onOpenColours,
+                        undoFrom = vm.undoFrom.collectAsStateWithLifecycle().value,
+                        onUndoRestore = { vm.inspectKept(BackupManager.Kept.BEFORE_RESTORE) },
                     )
                 }
             }
@@ -587,6 +617,63 @@ private fun CelebrationHost(settings: AppSettings) {
 }
 
 private fun Int.of(what: String) = "$this $what" + if (this == 1) "" else "s"
+
+/** "52 workouts (the latest on 22 Dec 2026), 14 exercises, 3 routines and 8 body readings". */
+private fun com.stoicstrides.exercitium.data.backup.BackupFile.contents(): String {
+    val latest = data.workouts.maxOfOrNull { it.startedAt }?.takeIf { it > 0 }?.let { " (the latest ${formatBackupDate(it).substringBefore(" at ")})" }.orEmpty()
+    return "${data.workouts.size.of("workout")}$latest, ${data.exercises.size.of("exercise")}, ${data.routines.count { !it.archived }.of("routine")} and ${data.bodyEntries.size.of("body reading")}"
+}
+
+/** Says so when the phone couldn't save, or when the saved workouts couldn't be read. */
+@Composable
+private fun TroubleDialogs(vm: MainViewModel, onRestore: () -> Unit) {
+    val c = Ex.colors
+    val context = LocalContext.current
+    val damaged by KeepDamaged.found.collectAsStateWithLifecycle()
+    val trouble by StorageTrouble.message.collectAsStateWithLifecycle()
+    if (damaged) {
+        val copy = remember { vm.lastBackupCopy }
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = c.surfaceRaised,
+            title = { Text("Your saved workouts couldn't be read", style = Ex.type.title, color = c.text) },
+            text = {
+                Text(
+                    "The file they were in is damaged, so Exercitium has started an empty one. The damaged file is still on this phone.\n\n" +
+                        (if (copy != null) "There's a copy of your last backup, made ${formatBackupDate(copy)}." else "If you have a backup, restore it now."),
+                    style = Ex.type.body,
+                    color = c.text,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    KeepDamaged.told(context)
+                    if (copy != null) vm.inspectKept(BackupManager.Kept.LAST_BACKUP) else onRestore()
+                }) { Text(if (copy != null) "Use that copy" else "Restore a backup", style = Ex.type.label) }
+            },
+            dismissButton = { TextButton(onClick = { KeepDamaged.told(context) }) { Text("Not now", style = Ex.type.label) } },
+        )
+    }
+    trouble?.let { message ->
+        AlertDialog(
+            onDismissRequest = StorageTrouble::clear,
+            containerColor = c.surfaceRaised,
+            title = { Text("Couldn't save", style = Ex.type.title, color = c.text) },
+            text = { Text("$message\n\nFree some space, then try again.", style = Ex.type.body, color = c.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    StorageTrouble.clear()
+                    // Everything is read afresh.
+                    (context as? androidx.activity.ComponentActivity)?.let {
+                        it.viewModelStore.clear()
+                        it.recreate()
+                    }
+                }) { Text("Try again", style = Ex.type.label) }
+            },
+            dismissButton = { TextButton(onClick = StorageTrouble::clear) { Text("Close", style = Ex.type.label) } },
+        )
+    }
+}
 
 private fun Celebration.Record.summary(s: AppSettings): String = com.stoicstrides.exercitium.domain.WorkoutLogic.summary(
     exercise.type,

@@ -126,7 +126,8 @@ fun FocusWorkout(
     val feel = Ex.feel
     val snacks = LocalSnacks.current
 
-    KeepScreenOn()
+    val timing by vm.timers.state.collectAsStateWithLifecycle()
+    KeepScreenOn(timing.countdown != null || timing.stopwatch != null, listOf(ui.sets, timing, step))
     val requestNotifications = LocalRequestNotifications.current
     LaunchedEffect(Unit) { requestNotifications() }
 
@@ -157,6 +158,7 @@ fun FocusWorkout(
             },
         )
 
+        AlertsOffNote(vm.timers, settings, ui.workout.id)
         val current = step
         if (current != null) {
             AnimatedContent(

@@ -36,6 +36,7 @@ import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.data.settings.DarkModePref
 import com.stoicstrides.exercitium.timers.CountdownKind
 import com.stoicstrides.exercitium.timers.TimerMath
+import com.stoicstrides.exercitium.ui.components.ScreenAwake
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -179,12 +180,23 @@ class StressScreenTest {
     }
 
     /** On screen, big enough to hit, and not underneath anything's edge. */
-    private fun assertReachable(what: String, node: SemanticsNodeInteraction) {
+    private fun slideUp() {
+        rule.onAllNodes(isRoot())[0].performTouchInput { swipeUp(startY = height * 0.9f, endY = height * 0.1f, durationMillis = 300) }
+        run(900)
+    }
+
+    @Test
+    fun theAppStaysUpright() {
+        val info = app.packageManager.getActivityInfo(android.content.ComponentName(app, MainActivity::class.java), 0)
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+    }
+
+    private fun assertReachable(what: String, node: SemanticsNodeInteraction, atLeast: Int = 36) {
         val n = node.fetchSemanticsNode()
         val root = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size
         val b = n.boundsInRoot
         val d = app.resources.displayMetrics.density
-        assertTrue("$what can't be reached: it's ${(b.width / d).toInt()} by ${(b.height / d).toInt()} dp at $b on a ${root.width} by ${root.height} screen", b.height / d >= 36 && b.width / d >= 36 && b.bottom <= root.height + 1 && b.top >= 0)
+        assertTrue("$what can't be reached: it's ${(b.width / d).toInt()} by ${(b.height / d).toInt()} dp at $b on a ${root.width} by ${root.height} screen", b.height / d >= atLeast && b.width / d >= atLeast && b.bottom <= root.height + 1 && b.top >= 0)
     }
 
     // ---------------------------------------------------------------- Turning the phone and large text
@@ -196,8 +208,9 @@ class StressScreenTest {
         launch {
             openSet("Chest press")
             picture("sideways-start")
-            val high = ring("START").fetchSemanticsNode().boundsInRoot.height / app.resources.displayMetrics.density
-            assertTrue("the START ring is only $high dp across, too small to show its own label", high >= 100)
+            slideUp()
+            picture("sideways-start-2")
+            assertReachable("START", ring("START"), atLeast = 150)
         }
     }
 
@@ -212,8 +225,9 @@ class StressScreenTest {
             run(1500)
             runBlocking { timers.stopSetFromNotification() }
             run(900)
+            slideUp()
             picture("sideways-save")
-            assertReachable("Save set", text("Save set"))
+            assertReachable("Save set", text("Save set"), atLeast = 48)
         }
     }
 
@@ -428,6 +442,92 @@ class StressScreenTest {
         }
     }
 
+    /** Two sets ticked two days ago, then forgotten. */
+    private fun forgotten(): Long {
+        val id = seed(plain, daysAgo = 2)
+        runBlocking {
+            gym.dao.workoutSets(id).take(2).forEach { s ->
+                gym.setDone(s.id, true)
+                gym.editSet(s.id) { it.copy(completedAt = System.currentTimeMillis() - 2 * 86_400_000L + 600_000) }
+            }
+        }
+        return id
+    }
+
+    @Test
+    fun anOldWorkoutCanBeFinishedAndAFreshOneStarted() {
+        val id = forgotten()
+        launch {
+            text("Resume").performClick()
+            run(900)
+            text("Still open from ", part = true)
+            picture("left-open-question")
+            text("Finish it and start fresh").performClick()
+            run(1500)
+            val (old, new) = runBlocking { gym.dao.workout(id)!! to gym.dao.activeWorkout()!! }
+            val today = LocalDate.now().toEpochDay()
+            assertEquals(today - 2, old.epochDay)
+            assertTrue("it ended when its last set was done, not now", old.endedAt!! < System.currentTimeMillis() - 86_400_000)
+            assertEquals(2, runBlocking { gym.dao.workoutSets(id).size })
+            assertEquals(today, new.epochDay)
+            assertEquals("Push day", new.routineName)
+            text("Which exercise first?")
+            assertTrue(!words().contains("Still open from"))
+        }
+    }
+
+    @Test
+    fun anOldWorkoutCanJustBeFinished() {
+        val id = forgotten()
+        launch {
+            text("Resume").performClick()
+            run(900)
+            text("Just finish it").performClick()
+            run(1200)
+            assertTrue(runBlocking { gym.dao.workout(id)!!.endedAt } != null)
+            text("Start workout")
+        }
+    }
+
+    @Test
+    fun anOldWorkoutCanBeCarriedOnWithoutBeingAskedTwice() {
+        val id = forgotten()
+        launch {
+            text("Resume").performClick()
+            run(900)
+            text("Carry on with it").performClick()
+            run(900)
+            described("Back").performClick()
+            run(900)
+            text("Resume").performClick()
+            run(1200)
+            assertTrue(!words().contains("Still open from"))
+            assertTrue(runBlocking { gym.dao.workout(id)!!.endedAt } == null)
+        }
+    }
+
+    @Test
+    fun aWorkoutPageLeftOpenOvernightAsksTheNextDay() {
+        val id = seed(plain)
+        launch { s ->
+            text("Resume").performClick()
+            run(900)
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            // The next evening, as far as the workout is concerned.
+            runBlocking {
+                val w = gym.dao.workout(id)!!
+                gym.dao.updateWorkout(w.copy(epochDay = w.epochDay - 1, startedAt = w.startedAt - 90_000_000))
+                val set = gym.dao.workoutSets(id).first().id
+                gym.setDone(set, true)
+                gym.editSet(set) { it.copy(completedAt = System.currentTimeMillis() - 86_400_000) }
+            }
+            run(600)
+            s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            run(1200)
+            text("Still open from ", part = true)
+        }
+    }
+
     @Test
     fun todayIsTodayWhenTheAppHasBeenOpenOvernight() {
         TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Pago_Pago")) // UTC-11
@@ -451,6 +551,7 @@ class StressScreenTest {
 
     @Test
     fun aForgottenWorkoutLetsTheScreenSleep() {
+        ScreenAwake.idleMs = 3_000 // ten minutes, on a phone
         val id = seed(plain)
         runBlocking {
             val set = gym.dao.workoutSets(id).first().id
@@ -460,9 +561,13 @@ class StressScreenTest {
         }
         launch {
             text("Resume").performClick()
-            run(1500)
-            assertTrue("nothing done for three hours, no timer running, and the screen is still being kept on", !keepsScreenOn())
+            run(900)
+            assertTrue("on while it's being used", keepsScreenOn())
+            run(3_500)
+            assertTrue("nothing done, no timer running, and the screen is still being kept on", !keepsScreenOn())
+            described("Heavier")
         }
+        ScreenAwake.idleMs = 10 * 60_000L
     }
 
     @Test
@@ -478,8 +583,30 @@ class StressScreenTest {
         launch {
             text("Body").performClick()
             run(1500)
+            scrollTo("Show more").performClick()
+            run(600)
             val all = words() // the page isn't lazy, so everything on it is here
             assertTrue("weekly readings for six months: the first ($want) can't be opened, changed or deleted", all.contains(want))
+        }
+    }
+
+    @Test
+    fun aNewReadingStartsEmptyAfterTheLastOneWasSaved() {
+        runBlocking { app.container.settings.update { plain } }
+        launch {
+            text("Body").performClick()
+            run(1200)
+            repeat(2) { round ->
+                scrollTo("Add reading").performClick()
+                run(1200)
+                val typed = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() }
+                assertTrue("round $round starts with $typed", typed.all { it.isEmpty() })
+                rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("11")
+                run(200)
+                if (round == 0) text("Save").performClick() else described("Back").performClick()
+                run(1200)
+            }
+            assertEquals(1, runBlocking { app.container.body.dao.allEntries().size })
         }
     }
 
@@ -590,20 +717,6 @@ class StressScreenTest {
         }
     }
 
-    @Test
-    fun aBackupWithEnormousTextIsRefusedRatherThanStoppingTheAppOpening() {
-        val r = runBlocking {
-            app.container.settings.update { plain }
-            app.container.backup.restore(
-                com.stoicstrides.exercitium.data.backup.BackupFile(
-                    data = com.stoicstrides.exercitium.data.backup.BackupData(workouts = listOf(Workout(id = 1, routineName = "x".repeat(5_000_000), startedAt = System.currentTimeMillis()))),
-                ),
-            )
-        }
-        val opens = runCatching { runBlocking { gym.dao.activeWorkout() } }
-        assertTrue("restore said $r, and then reading it gave ${opens.exceptionOrNull()?.javaClass?.simpleName}", r.isFailure || opens.isSuccess)
-    }
-
     // ---------------------------------------------------------------- Screen reader
 
     @Test
@@ -613,7 +726,9 @@ class StressScreenTest {
         fun check(page: String) {
             val d = app.resources.displayMetrics.density
             fun all(n: SemanticsNode): String = (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + listOfNotNull(n.config.getOrNull(SemanticsProperties.StateDescription), n.config.getOrNull(SemanticsActions.OnClick)?.label)).joinToString(" ")
-            nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height > 0 }.forEach { n ->
+            val tall = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size.height
+            // Whole ones only: a row half scrolled off the page isn't a small button.
+            nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height >= it.size.height - 1 && it.boundsInRoot.top > 1 && it.boundsInRoot.bottom < tall - 1 }.forEach { n ->
                 val name = all(n).trim()
                 if (name.isEmpty()) problems += "$page: no name for a ${(n.size.width / d).toInt()} by ${(n.size.height / d).toInt()} dp button at ${n.boundsInRoot.center.let { "${(it.x / d).toInt()},${(it.y / d).toInt()}" }}"
                 else if (n.touchBoundsInRoot.let { it.height / d < 40 || it.width / d < 40 }) problems += "$page: \"$name\" is only ${(n.touchBoundsInRoot.width / d).toInt()} by ${(n.touchBoundsInRoot.height / d).toInt()} dp"

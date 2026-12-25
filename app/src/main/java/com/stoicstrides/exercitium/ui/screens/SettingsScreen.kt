@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +60,9 @@ fun SettingsScreen(
     onBackup: () -> Unit,
     onRestore: () -> Unit,
     onOpenColours: () -> Unit,
+    /** When a restore last replaced everything, if it can still be undone. */
+    undoFrom: Long?,
+    onUndoRestore: () -> Unit,
 ) {
     ScreenColumn {
         ScreenHeader("Settings", "This phone only")
@@ -163,6 +168,9 @@ fun SettingsScreen(
                 "Saves one file you choose where to keep, such as Downloads or a USB stick. " +
                     "Restoring replaces everything on this phone.",
             )
+            if (undoFrom != null) {
+                ExButton("Undo the restore made ${formatBackupDate(undoFrom)}", onClick = onUndoRestore, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+            }
             FieldLabel("Reminder")
             SegmentedChoice(
                 options = BackupReminder.entries,
@@ -344,7 +352,7 @@ private fun WeightStepsField(settings: AppSettings, onChange: ((AppSettings) -> 
         onValueChange = { text = it },
         isError = !valid,
         textStyle = Ex.type.body.copy(color = Ex.colors.text),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Weight steps in kilograms" },
     )
     MutedText("+ and \u2212 move between these weights, like a machine's stack. Outside them, steps of 2.5 kg (5 lb). Empty means plain steps.")
     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

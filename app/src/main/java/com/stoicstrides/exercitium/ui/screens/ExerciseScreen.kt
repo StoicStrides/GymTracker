@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.safeScope
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +66,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class ExerciseViewModel(private val repo: GymRepository, val exerciseId: Long) : ViewModel() {
+class ExerciseViewModel(private val repo: GymRepository, val exerciseId: Long) : ViewModel(safeScope()) {
     private val sharing = SharingStarted.WhileSubscribed(5_000)
     val exercise = repo.dao.observeExercise(exerciseId).stateIn(viewModelScope, sharing, null)
     val history = repo.dao.observeExerciseHistory(exerciseId).stateIn(viewModelScope, sharing, null)

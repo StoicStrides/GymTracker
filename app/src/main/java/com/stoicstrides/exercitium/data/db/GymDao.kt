@@ -79,6 +79,9 @@ interface GymDao {
     @Delete
     suspend fun deleteRoutineExercise(entry: RoutineExercise)
 
+    @Query("DELETE FROM routine_exercises WHERE exerciseId = :exerciseId")
+    suspend fun takeOutOfRoutines(exerciseId: Long)
+
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM routine_exercises WHERE routineId = :routineId")
     suspend fun nextRoutineItemPosition(routineId: Long): Int
 

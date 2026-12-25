@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.components
 
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,12 +65,25 @@ fun TopBar(
     }
 }
 
-/** Keeps the screen awake while this is on screen (during a workout). */
+/** How long a workout page keeps the screen awake with nothing happening, and with a timer running. */
+object ScreenAwake {
+    var idleMs = 10 * 60_000L
+    var timedMs = 60 * 60_000L
+}
+
+/**
+ * Keeps the screen awake during a workout. Once nothing in [activity] has changed for a while, the
+ * phone may sleep as usual, so a forgotten workout doesn't flatten the battery.
+ */
 @Composable
-fun KeepScreenOn() {
+fun KeepScreenOn(timing: Boolean, activity: Any?) {
     val view = LocalView.current
-    DisposableEffect(view) {
+    LaunchedEffect(view, timing, activity) {
         view.keepScreenOn = true
+        delay(if (timing) ScreenAwake.timedMs else ScreenAwake.idleMs)
+        view.keepScreenOn = false
+    }
+    DisposableEffect(view) {
         onDispose { view.keepScreenOn = false }
     }
 }

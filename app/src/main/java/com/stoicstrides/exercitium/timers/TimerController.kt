@@ -1,5 +1,15 @@
 package com.stoicstrides.exercitium.timers
 
+import android.provider.Settings
+import com.stoicstrides.exercitium.data.StorageTrouble
+import com.stoicstrides.exercitium.data.db.WorkoutSet
+import com.stoicstrides.exercitium.data.settings.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -26,6 +36,8 @@ class TimerController(
     private val settings: SettingsRepository,
     private val clock: () -> Long = System::currentTimeMillis,
     val celebrations: Celebrations = Celebrations(),
+    /** Time since the phone started, which nobody can change. Without it, clock changes aren't followed. */
+    private val sinceBoot: (() -> Long)? = null,
 ) {
     private val prefs = context.getSharedPreferences("timers", Context.MODE_PRIVATE)
     private val json = Json {
@@ -38,13 +50,22 @@ class TimerController(
     private val _state = MutableStateFlow(load())
     val state: StateFlow<TimerState> = _state.asStateFlow()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StorageTrouble.handler)
+
+    /** One at a time, so the alarm and the app starting up never both finish the same timer. */
+    private val finishing = Mutex()
+
     init {
-        // Tidy up after a restart: forget countdowns that ended long ago, re-arm ones still running.
-        val c = _state.value.countdown
-        val end = c?.endAt
-        if (c != null && end != null) {
-            if (end < clock() - 5_000) save(_state.value.copy(countdown = null)) else schedule(end, c.workoutId)
+        // After a restart: set the alarm and notification again, or finish what ended meanwhile.
+        val t = _state.value
+        val end = t.countdown?.endAt
+        if (end != null && end <= clock() + EARLY_MS) {
+            scope.launch { onAlarm() }
+        } else {
+            if (end != null) schedule(end, t.countdown.workoutId)
+            t.countdown?.let { notifications.showCountdown(it, clock()) }
         }
+        t.stopwatch?.let { notifications.showStopwatch(it, clock()) }
     }
 
     // ---- Countdowns ----
@@ -58,6 +79,7 @@ class TimerController(
         countInSeconds: Int = 0,
     ) {
         if (seconds <= 0) return
+        followClock()
         val now = clock()
         val lead = countInSeconds.coerceAtLeast(0) * 1000L
         val c = Countdown(
@@ -68,7 +90,7 @@ class TimerController(
             startsAt = if (lead > 0) now + lead else null,
         )
         notifications.cancelDone()
-        save(_state.value.copy(countdown = c))
+        change { it.copy(countdown = c) }
         schedule(c.endAt!!, workoutId)
         notifications.showCountdown(c, now)
     }
@@ -79,8 +101,7 @@ class TimerController(
 
     /** The person picked a different exercise during the rest: that is what follows now. */
     fun setRestNext(setId: Long?) {
-        val c = _state.value.countdown ?: return
-        if (c.kind == CountdownKind.REST) save(_state.value.copy(countdown = c.copy(setId = setId)))
+        change { t -> if (t.countdown?.kind == CountdownKind.REST) t.copy(countdown = t.countdown.copy(setId = setId)) else t }
     }
 
     fun addTime(seconds: Int) = updateCountdown { c, now -> TimerMath.addTime(c, seconds * 1000L, now) }
@@ -105,44 +126,106 @@ class TimerController(
     fun stopCountdown() {
         cancelAlarm()
         notifications.cancelCountdown()
-        save(_state.value.copy(countdown = null))
+        change { it.copy(countdown = null) }
     }
 
-    private fun updateCountdown(change: (Countdown, Long) -> Countdown) {
-        val c = _state.value.countdown ?: return
+    /** Ends the timers that belong to a workout which has been finished or thrown away. */
+    fun stopFor(workoutId: Long) {
+        val t = _state.value
+        if (t.countdown?.workoutId == workoutId && t.countdown.kind != CountdownKind.CUSTOM) stopCountdown()
+        if (t.stopwatch?.workoutId == workoutId && t.stopwatch.setId != null) cancelStopwatch()
+        clearAsk()
+    }
+
+    /** Everything stops: the workouts they belonged to have been replaced. */
+    fun stopAll() {
+        stopCountdown()
+        cancelStopwatch()
+        clearAsk()
+    }
+
+    /** Ends a timer whose set is no longer there. */
+    suspend fun forgetMissingSets() {
+        val t = _state.value
+        t.countdown?.setId?.let { if (t.countdown.kind == CountdownKind.SET && gym.dao.set(it) == null) stopCountdown() }
+        t.stopwatch?.setId?.let { if (gym.dao.set(it) == null) cancelStopwatch() }
+        t.askSetId?.let { if (gym.dao.set(it) == null) clearAsk() }
+    }
+
+    private fun updateCountdown(how: (Countdown, Long) -> Countdown) {
         val now = clock()
-        val next = change(c, now)
-        save(_state.value.copy(countdown = next))
+        val next = change { t -> t.copy(countdown = t.countdown?.let { how(it, now) }) }.countdown ?: return
         val end = next.endAt
         if (end != null) schedule(end, next.workoutId) else cancelAlarm()
         notifications.showCountdown(next, now)
     }
 
     /**
-     * Called when the alarm fires. Alerts, ticks the set for a set timer and, if auto-start is on
-     * and sets remain, starts the rest.
+     * Called when the alarm fires, and when the app starts and finds a timer already over. Alerts,
+     * ticks the set for a set timer and, if auto-start is on and sets remain, starts the rest.
      */
-    suspend fun onAlarm() {
-        val c = _state.value.countdown ?: return
-        val end = c.endAt ?: return
-        if (end > clock() + 1_500) {
+    suspend fun onAlarm() = finishing.withLock {
+        followClock()
+        val c = _state.value.countdown ?: return@withLock
+        val end = c.endAt ?: return@withLock
+        val lateSec = ((clock() - end) / 1000).toInt()
+        if (lateSec < 0 && end > clock() + EARLY_MS) {
             schedule(end, c.workoutId) // fired early (time added): re-arm
-            return
+            return@withLock
         }
-        save(_state.value.copy(countdown = null))
+        // Take it, unless it was changed in this very moment.
+        var mine = false
+        change { t -> if (t.countdown == c) t.copy(countdown = null).also { mine = true } else t }
+        if (!mine) return@withLock
         notifications.cancelCountdown()
         val s = settings.current()
-        notifications.showDone(c, s.timerSound)
+        // Long over (the phone was off): an alert now would only confuse.
+        if (!c.alerted && lateSec < STALE_SEC) notifications.showDone(c, s.timerSound)
         val setId = c.setId
         val workoutId = c.workoutId
         if (c.kind == CountdownKind.SET && setId != null) {
-            gym.setDone(setId, true)
-            gym.newRecord(setId)?.let { (exercise, set) -> celebrations.record(exercise, set) }
-            val next = workoutId?.let { nextSet(it, setId) }
-            if (s.autoRest && next != null) startRest(s.restSeconds, workoutId, next)
-        } else if (c.kind == CountdownKind.REST && s.autoNextSet && setId != null && workoutId != null) {
+            try {
+                tickAndRest(setId, workoutId, s, lateSec.coerceAtLeast(0))
+            } catch (e: Exception) {
+                if (!StorageTrouble.isStorage(e)) throw e
+                // No room to save it. Hold on to the timer and try again each minute.
+                StorageTrouble.report(e)
+                change { t -> if (t.countdown == null) t.copy(countdown = c.copy(alerted = true)) else t }
+                schedule(clock() + RETRY_MS, workoutId)
+            }
+        } else if (c.kind == CountdownKind.REST && s.autoNextSet && setId != null && workoutId != null && lateSec < 10) {
             startSetTimer(setId, workoutId, s.countInSeconds)
         }
+    }
+
+    /** Ticks a timed set, celebrates a record and starts the rest, less however late it is. */
+    private suspend fun tickAndRest(setId: Long, workoutId: Long?, s: AppSettings, lateSec: Int = 0) {
+        gym.setDone(setId, true)
+        gym.newRecord(setId)?.let { (exercise, set) -> celebrations.record(exercise, set) }
+        val next = workoutId?.let { nextSet(it, setId) }
+        if (s.autoRest && next != null && lateSec < s.restSeconds) startRest(s.restSeconds - lateSec, workoutId, next)
+    }
+
+    /**
+     * Stops a hold early. Returns the seconds held, less [offsetSeconds]; null if that leaves
+     * nothing, in which case it's as if it never started.
+     */
+    fun stopHold(offsetSeconds: Int): Int? {
+        val c = _state.value.countdown?.takeIf { it.kind == CountdownKind.SET } ?: return null
+        val held = ((c.totalMs - TimerMath.remainingMs(c, clock())) / 1000).toInt() - offsetSeconds
+        stopCountdown()
+        return held.takeIf { it > 0 }
+    }
+
+    /** Stop or Skip on the countdown's notification. A hold keeps the time held, as Stop does in the app. */
+    suspend fun stopCountdownFromNotification() {
+        val c = _state.value.countdown ?: return
+        val setId = c.setId
+        if (c.kind != CountdownKind.SET || setId == null) return stopCountdown()
+        val s = settings.current()
+        val held = stopHold(s.stopOffsetSeconds) ?: return
+        gym.editSet(setId) { it.copy(durationSec = held) }
+        tickAndRest(setId, c.workoutId, s)
     }
 
     private suspend fun nextSet(workoutId: Long, after: Long): Long? =
@@ -155,18 +238,24 @@ class TimerController(
         val exercise = gym.dao.exercise(we.exerciseId) ?: return
         if (_state.value.countdown?.kind == CountdownKind.REST) stopCountdown()
         if (exercise.type == com.stoicstrides.exercitium.data.db.ExerciseType.TIME) {
-            startCountdown(CountdownKind.SET, exercise.name, set.durationSec ?: 0, set.id, workoutId, countInSeconds)
+            startCountdown(CountdownKind.SET, exercise.name, holdSeconds(set), set.id, workoutId, countInSeconds)
         } else {
             startStopwatch(set.id, workoutId, countInSeconds)
         }
     }
 
+    /** How long to hold. Nought seconds can't be counted down, so it becomes the usual 30. */
+    private suspend fun holdSeconds(set: WorkoutSet): Int = set.durationSec?.takeIf { it > 0 } ?: USUAL_HOLD_SEC.also { usual ->
+        gym.editSet(set.id) { it.copy(durationSec = usual) }
+    }
+
     // ---- Stopwatch ----
 
     fun startStopwatch(setId: Long?, workoutId: Long?, countInSeconds: Int = 0) {
+        followClock()
         val now = clock()
         val s = Stopwatch(setId = setId, workoutId = workoutId, startedAt = now + countInSeconds.coerceAtLeast(0) * 1000L)
-        save(_state.value.copy(stopwatch = s))
+        change { it.copy(stopwatch = s) }
         notifications.showStopwatch(s, now)
     }
 
@@ -176,41 +265,62 @@ class TimerController(
 
     fun cancelStopwatch() {
         notifications.cancelStopwatch()
-        save(_state.value.copy(stopwatch = null))
+        change { it.copy(stopwatch = null) }
     }
 
     /**
      * Stops the stopwatch and writes its time into the set it belongs to, less [offsetSeconds]
-     * (the moment it takes to put the weight down and pick the phone up). Returns the seconds.
+     * (the moment it takes to put the weight down and pick the phone up). With [ask], the reps are
+     * asked for next, even if the app is closed first. Returns the seconds.
      */
-    suspend fun finishStopwatch(offsetSeconds: Int = 0): Int? {
+    suspend fun finishStopwatch(offsetSeconds: Int = 0, ask: Boolean = false): Int? {
         val s = _state.value.stopwatch ?: return null
         val seconds = ((TimerMath.elapsedMs(s, clock()) / 1000.0).roundToInt() - offsetSeconds).coerceAtLeast(0)
-        cancelStopwatch()
         s.setId?.let { id -> gym.editSet(id) { it.copy(durationSec = seconds) } }
+        notifications.cancelStopwatch()
+        change { it.copy(stopwatch = null, askSetId = if (ask) s.setId else it.askSetId) }
         return seconds
     }
 
-    private fun updateStopwatch(change: (Stopwatch, Long) -> Stopwatch) {
-        val s = _state.value.stopwatch ?: return
+    private fun updateStopwatch(how: (Stopwatch, Long) -> Stopwatch) {
         val now = clock()
-        val next = change(s, now)
-        save(_state.value.copy(stopwatch = next))
+        val next = change { t -> t.copy(stopwatch = t.stopwatch?.let { how(it, now) }) }.stopwatch ?: return
         notifications.showStopwatch(next, now)
     }
 
     /** Stop pressed on the notification: save the time and leave the reps to be entered in the app. */
     suspend fun stopSetFromNotification() {
-        val s = _state.value.stopwatch ?: return
-        val setId = s.setId
-        val offset = settings.current().stopOffsetSeconds
-        finishStopwatch(offset)
-        if (setId != null) save(_state.value.copy(askSetId = setId))
+        finishStopwatch(settings.current().stopOffsetSeconds, ask = true)
+    }
+
+    /** Asks for a set's reps, until they're saved or thrown away. */
+    fun ask(setId: Long) {
+        change { it.copy(askSetId = setId) }
     }
 
     fun clearAsk() {
-        if (_state.value.askSetId != null) save(_state.value.copy(askSetId = null))
+        change { it.copy(askSetId = null) }
     }
+
+    // ---- The phone's clock ----
+
+    /** If somebody has changed the clock, moves the timers along with it, so they still end on time. */
+    fun followClock() {
+        val up = sinceBoot ?: return
+        val lead = clock() - up()
+        val boot = bootCount()
+        val t = _state.value
+        val by = lead - (t.clockLead ?: return)
+        if (t.boot != boot || kotlin.math.abs(by) < 2_000) return
+        val moved = change { TimerMath.shift(it, by).copy(clockLead = lead) }
+        moved.countdown?.let { c ->
+            c.endAt?.let { schedule(it, c.workoutId) }
+            notifications.showCountdown(c, clock())
+        }
+        moved.stopwatch?.let { notifications.showStopwatch(it, clock()) }
+    }
+
+    private fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     // ---- Alarm and storage ----
 
@@ -236,13 +346,29 @@ class TimerController(
         runCatching { json.decodeFromString(TimerState.serializer(), it) }.getOrNull()
     } ?: TimerState()
 
+    /** The only way the timers change, so two changes at the same moment both count. */
     @Synchronized
-    private fun save(state: TimerState) {
-        _state.value = state
-        prefs.edit().putString(KEY, json.encodeToString(TimerState.serializer(), state)).commit()
+    private fun change(how: (TimerState) -> TimerState): TimerState {
+        val before = _state.value
+        var next = how(before)
+        if (next == before) return before
+        // Note the clock whenever a timer starts from nothing, to compare with later.
+        val idle = before.countdown == null && before.stopwatch == null
+        if (sinceBoot != null && (idle || next.clockLead == null)) next = next.copy(clockLead = clock() - sinceBoot.invoke(), boot = bootCount())
+        _state.value = next
+        prefs.edit().putString(KEY, json.encodeToString(TimerState.serializer(), next)).commit()
+        return next
     }
 
     private companion object {
         const val KEY = "state"
+
+        /** Alarms can come a touch early; closer than this counts as over. */
+        const val EARLY_MS = 1_500L
+
+        /** Past this, a timer that ended while the phone was off is finished without an alert. */
+        const val STALE_SEC = 10 * 60
+        const val RETRY_MS = 60_000L
+        const val USUAL_HOLD_SEC = 30
     }
 }

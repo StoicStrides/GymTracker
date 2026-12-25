@@ -183,7 +183,7 @@ fun RoutineEditorScreen(
             text = {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = { text = it.take(200) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     textStyle = Ex.type.body.copy(color = c.text),

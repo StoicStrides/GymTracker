@@ -123,8 +123,8 @@ class StressTimerTest {
         timers.startSetTimer(set, w, 0)
         now += 10 * 60_000 // no alarm came: the phone restarted
         val after = fresh()
-        val told = repo.dao.set(set)!!.isDone || after.state.value.askSetId == set || after.state.value.countdown != null
-        assertTrue("nothing says the plank ever happened", told)
+        assertTrue("nothing says the plank ever happened", pump { runBlocking { repo.dao.set(set)!!.isDone } })
+        assertNull("and no rest from ten minutes ago", after.state.value.countdown)
     }
 
     @Test
@@ -144,32 +144,79 @@ class StressTimerTest {
         val (w, set) = workout(ExerciseType.TIME, 60)
         timers.startSetTimer(set, w, 0)
         now += 45_000
-        timers.stopCountdown() // what TimerReceiver does for the notification's Stop
+        timers.stopCountdownFromNotification() // what TimerReceiver does for the notification's Stop
         val s = repo.dao.set(set)!!
+        assertEquals("less the 2 s for reaching the phone", 43, s.durationSec)
+        assertEquals("the rest follows, as in the app", CountdownKind.REST, timers.state.value.countdown?.kind)
         assertTrue("held 45 s, saved ${s.durationSec} s, ticked=${s.isDone}, asks=${timers.state.value.askSetId}", s.isDone || timers.state.value.askSetId == set)
     }
 
     // ---------------------------------------------------------------- The clock
 
+    /** Real time: [now] is what the phone's clock says, [up] can't be changed by anybody. */
+    private var up = 500_000L
+    private fun pass(ms: Long) { now += ms; up += ms }
+    private fun following() = TimerController(context, repo, settings, { now }, sinceBoot = { up })
+
     @Test
-    fun aRestEndsOnTimeWhenTheClockIsPutBack() {
-        timers.startRest(90, 1)
-        now += 10_000
-        now -= 60 * 60_000 // the phone corrects its clock
-        now += 85_000 // 95 real seconds since it began
-        val left = timers.state.value.countdown?.let { TimerMath.remainingMs(it, now) } ?: 0
-        val alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime?.minus(now)
-        assertEquals("time left; the alarm is ${alarm?.div(60_000)} min away", 0L, left)
+    fun aRestEndsOnTimeWhenTheClockIsPutBack() = runBlocking {
+        val t = following()
+        t.startRest(90, 1)
+        pass(10_000)
+        now -= 60 * 60_000
+        t.followClock() // Android says the clock has changed
+        val alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock!!.triggerTime - now
+        assertEquals("the alarm moves with it", 80_000, alarm)
+        pass(80_000)
+        t.onAlarm()
+        assertTrue("shown: $seen", "Rest over" in seen)
     }
 
     @Test
     fun aSetIsNotAnHourLongBecauseTheClockChanged() = runBlocking {
         val (w, set) = workout(ExerciseType.WEIGHT_REPS)
-        timers.startStopwatch(set, w)
-        now += 20_000
-        now += 60 * 60_000 // clock put forward
-        now += 10_000
-        assertEquals(30, timers.finishStopwatch(0))
+        val t = following()
+        t.startStopwatch(set, w)
+        pass(20_000)
+        now += 60 * 60_000
+        t.followClock()
+        pass(10_000)
+        assertEquals(30, t.finishStopwatch(0))
+    }
+
+    @Test
+    fun aNewTimerRightAfterTheClockChangesIsNotMovedTwice() {
+        val t = following()
+        t.startRest(90, 1)
+        now += 60 * 60_000
+        t.startRest(60, 1) // before Android's message about the clock arrives
+        t.followClock()
+        assertEquals(60_000, TimerMath.remainingMs(t.state.value.countdown!!, now))
+    }
+
+    @Test
+    fun aRestartOfThePhoneIsNotMistakenForAClockChange() {
+        val t = following()
+        t.startRest(300, 1)
+        val end = t.state.value.countdown!!.endAt
+        android.provider.Settings.Global.putInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 7)
+        now += 60_000
+        up = 20_000
+        following().followClock()
+        val again = following()
+        again.followClock()
+        assertEquals(end, again.state.value.countdown!!.endAt)
+        assertEquals("and its alarm is set again", end, context.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime)
+    }
+
+    @Test
+    fun smallCorrectionsToTheClockChangeNothing() {
+        val t = following()
+        t.startRest(90, 1)
+        val end = t.state.value.countdown!!.endAt
+        now += 900
+        t.followClock()
+        assertEquals(end, t.state.value.countdown!!.endAt)
     }
 
     // ---------------------------------------------------------------- Two things at once
@@ -188,18 +235,38 @@ class StressTimerTest {
     // ---------------------------------------------------------------- Storage full
 
     @Test
-    fun aHoldThatEndsWithStorageFullIsNotLost() = runBlocking {
+    fun aHoldThatEndsWithStorageFullIsSavedOnceThereIsRoom() = runBlocking {
         val (w, set) = workout(ExerciseType.TIME, 60)
-        // Use up the spare room in the file, then stop it growing.
-        db.fillStorage()
-        var spare = 0
-        while (spare < 2000 && runCatching { repo.createExercise(Exercise(name = "x".repeat(900))) }.isSuccess) spare++
         timers.startSetTimer(set, w, 0)
+        // Every write to the sets fails, just as it does on a full phone.
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER full BEFORE UPDATE ON sets BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
         now += 60_000
-        val threw = runCatching { timers.onAlarm() }.exceptionOrNull()
-        val s = repo.dao.set(set)!!
-        println("STRESS full storage: alarm threw $threw, ticked=${s.isDone}, timer=${timers.state.value.countdown}")
-        assertTrue("the alarm threw $threw, which closes the app", threw == null)
+        timers.onAlarm() // must not throw: that closes the app
+        assertTrue("shown: $seen", "Set done" in seen)
+        assertTrue("it holds on to the plank", timers.state.value.countdown?.setId == set)
+        assertTrue(com.stoicstrides.exercitium.data.StorageTrouble.message.value!!.contains("storage is full"))
+        context.getSystemService(NotificationManager::class.java).cancelAll()
+        now += 60_000
+        timers.onAlarm()
+        assertTrue("one alert is enough: $seen", "Set done" !in seen)
+        sql.execSQL("DROP TRIGGER full")
+        now += 60_000
+        timers.onAlarm()
+        assertTrue("saved once there's room", repo.dao.set(set)!!.isDone)
+        com.stoicstrides.exercitium.data.StorageTrouble.clear()
+    }
+
+    @Test
+    fun theAlarmAndTheAppStartingNeverFinishATimerTwice() = runBlocking {
+        val (w, set) = workout(ExerciseType.TIME, 60)
+        timers.startSetTimer(set, w, 0)
+        now += 61_000
+        val t = fresh() // starts finishing it by itself
+        repeat(5) { t.onAlarm() }
+        val rest = t.state.value.countdown!!
+        assertEquals("one rest, less the second it was late", now + 89_000, rest.endAt)
+        assertEquals(1, repo.dao.workoutSets(w).count { it.isDone })
     }
 
     // ---------------------------------------------------------------- Coming back
@@ -264,7 +331,7 @@ class StressTimerTest {
         val until = System.currentTimeMillis() + 5_000
         while (!gone && System.currentTimeMillis() < until) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
         assertTrue(gone)
-        assertNull("a timer for a set that no longer exists", timers.state.value.countdown)
+        assertTrue("a timer for a set that no longer exists", pump { timers.state.value.countdown == null })
     }
 
     @Test
@@ -277,11 +344,14 @@ class StressTimerTest {
         val realNow = System.currentTimeMillis()
         now = realNow // stopSet reads the phone's own clock
         vm.startSet(info, AppSettings(countInSeconds = 0))
+        assertTrue(pump { timers.state.value.countdown != null })
         vm.stopSet(info, AppSettings())
         val until = System.currentTimeMillis() + 2_000
         while (System.currentTimeMillis() < until) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
         val s = repo.dao.set(set)!!
-        assertTrue("saved as done with ${s.durationSec} s", !s.isDone || s.durationSec!! > 0)
+        assertTrue("saved as done with ${s.durationSec} s", !s.isDone)
+        assertEquals("its own time is left as it was", 60, s.durationSec)
+        assertNull(timers.state.value.countdown)
     }
 
     @Test

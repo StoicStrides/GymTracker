@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui
 
+import com.stoicstrides.exercitium.data.StorageTrouble
+import kotlinx.coroutines.flow.catch
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -55,7 +57,7 @@ class GymViewModel(
     private val repo: GymRepository,
     private val settingsRepo: com.stoicstrides.exercitium.data.settings.SettingsRepository,
     private val settingsNow: StateFlow<AppSettings>,
-) : ViewModel() {
+) : ViewModel(safeScope()) {
     val exercises = repo.dao.observeExercises().stateIn(viewModelScope, sharing, emptyList())
     val routines = repo.dao.observeRoutines().stateIn(viewModelScope, sharing, emptyList())
     val activeWorkout: StateFlow<Workout?> = repo.dao.observeActiveWorkout().stateIn(viewModelScope, sharing, null)
@@ -66,12 +68,26 @@ class GymViewModel(
     }
 
     /** Gym days this week (Monday to Sunday). */
-    val weekGymDays: StateFlow<Int> = Stats.weekOf(java.time.LocalDate.now()).let { (mon, sun) ->
-        repo.dao.observeGymDayCount(mon.toEpochDay(), sun.toEpochDay())
-    }.stateIn(viewModelScope, sharing, 0)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val weekGymDays: StateFlow<Int> by lazy {
+        today.flatMapLatest { day ->
+            val (mon, sun) = Stats.weekOf(day)
+            repo.dao.observeGymDayCount(mon.toEpochDay(), sun.toEpochDay())
+        }.stateIn(viewModelScope, sharing, 0)
+    }
+
+    private val _today = MutableStateFlow(java.time.LocalDate.now())
+
+    /** The date, kept right when the app stays open past midnight or the phone changes time zone. */
+    val today: StateFlow<java.time.LocalDate> = _today
+
+    fun refreshToday() {
+        _today.value = java.time.LocalDate.now()
+    }
 
     fun workoutDays(month: java.time.YearMonth) =
         repo.dao.observeWorkoutDays(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+            .catch { e -> if (StorageTrouble.isStorage(e)) StorageTrouble.report(e) else throw e }
 
     fun backfill(routineId: Long?, epochDay: Long, unit: GymWeightUnit, onCreated: (Long) -> Unit) {
         viewModelScope.launch { onCreated(repo.backfillWorkout(routineId, epochDay, defaultWeightKg(unit, settingsNow.value.weightStepsKg))) }
@@ -108,7 +124,7 @@ class GymViewModel(
     }
 }
 
-class RoutineEditorViewModel(private val repo: GymRepository, val routineId: Long) : ViewModel() {
+class RoutineEditorViewModel(private val repo: GymRepository, val routineId: Long) : ViewModel(safeScope()) {
     val routine = repo.dao.observeRoutine(routineId).stateIn(viewModelScope, sharing, null)
     val items = repo.dao.observeRoutineItems(routineId).stateIn(viewModelScope, sharing, emptyList())
 
@@ -145,11 +161,18 @@ data class WorkoutUi(
     val sets: List<WorkoutSet>,
 ) {
     val active: Boolean get() = workout.endedAt == null
+    /** The last time anything was done in it. */
+    val lastDone: Long get() = sets.mapNotNull { it.completedAt }.maxOrNull() ?: workout.startedAt
+    /** Still open, though nothing has been done for hours: most likely it was never finished. */
+    fun leftOpen(now: Long): Boolean = active && now - lastDone > LEFT_OPEN_MS
     fun setsFor(workoutExerciseId: Long) = sets.filter { it.workoutExerciseId == workoutExerciseId }.sortedBy { it.position }
     /** Everything lifted so far: weight times reps. Assistance isn't weight lifted, so it doesn't count. */
     val volumeKg: Double get() = WorkoutLogic.volumeKg(sets, exercises.filter { it.exerciseInverted }.map { it.entry.id }.toSet())
     fun rowForSet(set: WorkoutSet) = exercises.firstOrNull { it.entry.id == set.workoutExerciseId }
 }
+
+/** Six hours: longer than any workout, shorter than a night. */
+const val LEFT_OPEN_MS = 6 * 3_600_000L
 
 sealed interface WorkoutState {
     data object Loading : WorkoutState
@@ -162,7 +185,7 @@ class WorkoutViewModel(
     val workoutId: Long,
     val timers: TimerController,
     private val settingsNow: StateFlow<AppSettings>,
-) : ViewModel() {
+) : ViewModel(safeScope()) {
 
     /** Every ticked set of each exercise in this workout, by exercise id, oldest first. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -229,6 +252,11 @@ class WorkoutViewModel(
     fun tick(setId: Long, settings: AppSettings) {
         val ui = ui()
         viewModelScope.launch {
+            // Ticked by hand while it was being timed: the timer has done its job.
+            val t = timers.state.value
+            if (t.stopwatch?.setId == setId) timers.finishStopwatch(settings.stopOffsetSeconds)
+            if (t.countdown?.kind == CountdownKind.SET && t.countdown.setId == setId) timers.stopCountdown()
+            if (t.askSetId == setId) timers.clearAsk()
             repo.setDone(setId, true)
             repo.newRecord(setId)?.let { (exercise, set) -> timers.celebrations.record(exercise, set) }
             if (ui != null && ui.active) {
@@ -243,11 +271,10 @@ class WorkoutViewModel(
     // ---- Focused flow ----
 
     private val currentExercise = MutableStateFlow<Long?>(null)
-    private val askingSet = MutableStateFlow<Long?>(null)
 
     /** The one step the focused screen shows. Null while loading. */
-    val focus: StateFlow<FocusStep?> = combine(state, timers.state, currentExercise, askingSet) { st, t, cur, ask ->
-        (st as? WorkoutState.Ready)?.ui?.let { FocusLogic.step(it.exercises, it.sets, t, cur, ask ?: t.askSetId) }
+    val focus: StateFlow<FocusStep?> = combine(state, timers.state, currentExercise) { st, t, cur ->
+        (st as? WorkoutState.Ready)?.ui?.let { FocusLogic.step(it.exercises, it.sets, t, cur, t.askSetId) }
     }.stateIn(viewModelScope, sharing, null)
 
     /** Picks the exercise to do next. A finished exercise gets one more set. */
@@ -285,9 +312,7 @@ class WorkoutViewModel(
         if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()
         currentExercise.value = info.row.entry.id
         if (info.row.exerciseType == com.stoicstrides.exercitium.data.db.ExerciseType.TIME) {
-            timers.startCountdown(
-                CountdownKind.SET, info.row.exerciseName, info.set.durationSec ?: 0, info.set.id, workoutId, settings.countInSeconds,
-            )
+            viewModelScope.launch { timers.startSetTimer(info.set.id, workoutId, settings.countInSeconds) }
         } else {
             timers.startStopwatch(info.set.id, workoutId, settings.countInSeconds)
         }
@@ -302,35 +327,32 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val cd = t.countdown
             if (t.stopwatch?.setId == info.set.id) {
-                timers.finishStopwatch(settings.stopOffsetSeconds)
-                askingSet.value = info.set.id
+                timers.finishStopwatch(settings.stopOffsetSeconds, ask = true)
             } else if (cd != null && cd.kind == CountdownKind.SET && cd.setId == info.set.id) {
-                val held = ((cd.totalMs - TimerMath.remainingMs(cd, System.currentTimeMillis())) / 1000).toInt() - settings.stopOffsetSeconds
-                timers.stopCountdown()
-                repo.editSet(info.set.id) { it.copy(durationSec = held.coerceAtLeast(0)) }
+                // Nothing held (a slip of the finger): back to START, and nothing is logged.
+                val held = timers.stopHold(settings.stopOffsetSeconds) ?: return@launch
+                repo.editSet(info.set.id) { it.copy(durationSec = held) }
                 tick(info.set.id, settings)
             }
         }
     }
-
     /** Throws away the running timer for this set. */
     fun cancelSetTiming(info: SetInfo) {
         val t = timers.state.value
         if (t.stopwatch?.setId == info.set.id) timers.cancelStopwatch()
         val cd = t.countdown
         if (cd != null && cd.kind == CountdownKind.SET && cd.setId == info.set.id) timers.stopCountdown()
+        if (t.askSetId == info.set.id) timers.clearAsk()
     }
 
     /** Saves the reps (or distance) answer, ticks the set and starts the rest. */
     fun saveSet(setId: Long, settings: AppSettings) {
-        askingSet.value = null
         timers.clearAsk()
         tick(setId, settings)
     }
 
     /** Throws away an accidental timing: the set goes back to its START screen. */
     fun discardTiming(setId: Long) {
-        askingSet.value = null
         timers.clearAsk()
         viewModelScope.launch { repo.editSet(setId) { it.copy(durationSec = null) } }
     }
@@ -347,12 +369,12 @@ class WorkoutViewModel(
     fun undoSave(setId: Long) {
         if (timers.state.value.countdown?.kind == CountdownKind.REST) timers.stopCountdown()
         untick(setId)
-        askingSet.value = setId
+        timers.ask(setId)
     }
 
     fun startSetTimer(set: WorkoutSet, settings: AppSettings) {
-        val row = ui()?.rowForSet(set) ?: return
-        timers.startCountdown(CountdownKind.SET, row.exerciseName, set.durationSec ?: 0, set.id, workoutId, settings.countInSeconds)
+        ui()?.rowForSet(set) ?: return
+        viewModelScope.launch { timers.startSetTimer(set.id, workoutId, settings.countInSeconds) }
     }
 
     fun finishStopwatch(settings: AppSettings) {
@@ -399,7 +421,10 @@ class WorkoutViewModel(
     }
 
     fun deleteSet(setId: Long, onDeleted: (WorkoutSet) -> Unit) {
-        viewModelScope.launch { repo.deleteSet(setId)?.let(onDeleted) }
+        viewModelScope.launch {
+            repo.deleteSet(setId)?.let(onDeleted)
+            timers.forgetMissingSets()
+        }
     }
 
     fun restoreSet(set: WorkoutSet) {
@@ -420,6 +445,7 @@ class WorkoutViewModel(
     fun swap(workoutExerciseId: Long, exerciseId: Long, unit: GymWeightUnit) {
         viewModelScope.launch {
             repo.swapExercise(workoutExerciseId, exerciseId, defaultWeightKg(unit, settingsNow.value.weightStepsKg))
+            timers.forgetMissingSets()
             chosenSetId.value = null
         }
     }
@@ -432,13 +458,17 @@ class WorkoutViewModel(
     }
 
     fun removeExercise(workoutExerciseId: Long) {
-        viewModelScope.launch { repo.removeFromWorkout(workoutExerciseId) }
+        viewModelScope.launch {
+            repo.removeFromWorkout(workoutExerciseId)
+            timers.forgetMissingSets()
+        }
     }
 
     fun finish(onDone: () -> Unit) {
         val ui = ui()
         viewModelScope.launch {
             repo.finishWorkout(workoutId)
+            timers.stopFor(workoutId)
             if (ui != null) {
                 val minutes = ((System.currentTimeMillis() - ui.workout.startedAt) / 60_000).coerceAtLeast(0)
                 timers.celebrations.finished(
@@ -453,7 +483,28 @@ class WorkoutViewModel(
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
             repo.deleteWorkout(workoutId)
+            timers.stopFor(workoutId)
             onDone()
+        }
+    }
+
+    // ---- A workout left open from another day ----
+
+    fun beginToday() {
+        viewModelScope.launch { repo.beginToday(workoutId) }
+    }
+
+    /**
+     * Finishes a workout that was left open, as of the last set done in it. With [startAgain], the same
+     * routine then starts fresh today, and [onDone] gets the new workout.
+     */
+    fun finishOld(startAgain: Boolean, onDone: (Long?) -> Unit) {
+        val ui = ui() ?: return
+        viewModelScope.launch {
+            timers.stopFor(workoutId)
+            repo.finishWorkout(workoutId, ui.lastDone)
+            val s = settingsNow.value
+            onDone(if (startAgain) repo.startWorkout(ui.workout.routineId, defaultWeightKg(s.gymWeightUnit, s.weightStepsKg)) else null)
         }
     }
 

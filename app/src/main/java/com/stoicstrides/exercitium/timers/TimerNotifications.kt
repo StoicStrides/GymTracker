@@ -59,6 +59,10 @@ class TimerNotifications(private val context: Context) {
 
     fun canNotify(): Boolean = nm.areNotificationsEnabled()
 
+    /** Whether the end of a timer would be heard or felt: notifications are on, and so is the alert's own channel. */
+    fun canAlert(sound: Boolean): Boolean = canNotify() &&
+        nm.getNotificationChannel(if (sound) CH_DONE_SOUND else CH_DONE_QUIET)?.importance != NotificationManager.IMPORTANCE_NONE
+
     fun showCountdown(c: Countdown, now: Long) {
         if (!canNotify()) return
         nm.notify(ID_COUNTDOWN, withPublicCopy { countdownBuilder(c, now) })

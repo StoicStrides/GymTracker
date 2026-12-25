@@ -1,5 +1,10 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import android.content.Intent
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -89,6 +94,36 @@ internal fun rememberNowState(running: Boolean): androidx.compose.runtime.State<
     }
 }
 
+/** One line on the workout page when the phone would say nothing at the end of a rest. */
+@Composable
+internal fun AlertsOffNote(timers: TimerController, settings: AppSettings, workoutId: Long) {
+    val context = LocalContext.current
+    var hidden by rememberSaveable(workoutId) { mutableStateOf(false) }
+    var on by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(settings.timerSound) {
+        on = timers.notifications.canAlert(settings.timerSound)
+        onPauseOrDispose { }
+    }
+    if (on || hidden) return
+    val c = Ex.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Notifications are off, so rests end in silence.", style = Ex.type.bodySmall, color = c.text, modifier = Modifier.weight(1f))
+        ExButton("Turn on", kind = ButtonKind.Quiet, onClick = {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        })
+        ExButton("Hide", kind = ButtonKind.Quiet, onClick = { hidden = true })
+    }
+}
+
 /** Shown above the editor panel while a countdown or stopwatch exists. */
 @Composable
 fun TimerBar(timers: TimerController, onFinishStopwatch: () -> Unit) {
@@ -128,6 +163,7 @@ private fun CountdownRow(cd: Countdown, now: Long, timers: TimerController) {
             PillButton("−15") { timers.addTime(-15) }
             PillButton("+15") { timers.addTime(15) }
             if (cd.kind == CountdownKind.REST) {
+                if (!cd.running) PillButton("Resume") { timers.resumeCountdown() }
                 PillButton("Skip", strong = true) { timers.stopCountdown() }
             } else {
                 PillButton(if (cd.running) "Pause" else "Go") {

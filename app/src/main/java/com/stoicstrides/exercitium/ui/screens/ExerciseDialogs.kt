@@ -88,7 +88,7 @@ fun ExerciseEditDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it.take(200) },
                     label = { Text("Name") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -155,7 +155,7 @@ fun ExerciseEditDialog(
                 if (showNotes) {
                     OutlinedTextField(
                         value = notes,
-                        onValueChange = { notes = it },
+                        onValueChange = { notes = it.take(10_000) },
                         label = { Text("Notes, such as seat height") },
                         textStyle = Ex.type.body.copy(color = c.text),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),

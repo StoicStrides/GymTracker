@@ -11,6 +11,8 @@
     <!-- Timers: notifications for alerts, and exact alarms so they fire on time with the screen locked. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Sets a running timer again after the phone restarts. No prompt, and nothing to do with the network. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Touch vibrations. No prompt, and nothing to do with the network. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Live Updates: the running timer in the Now Bar / status bar chip and on the lock screen. -->
@@ -32,6 +34,7 @@
             android:name=".MainActivity"
             android:exported="false"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- One launcher entry per theme; the app enables the one matching the chosen theme. -->
@@ -76,6 +79,11 @@
 
         <receiver
             android:name=".timers.TimerReceiver"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

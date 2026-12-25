@@ -43,7 +43,7 @@ fun TodayScreen(
     onOpenWorkout: (Long) -> Unit,
     onStartWorkout: () -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
+    val today by gymVm.today.collectAsStateWithLifecycle()
     val active by gymVm.activeWorkout.collectAsStateWithLifecycle()
     val routines by gymVm.routines.collectAsStateWithLifecycle()
     val recent by gymVm.recentWorkouts.collectAsStateWithLifecycle()
@@ -51,13 +51,14 @@ fun TodayScreen(
 
     ScreenColumn {
         ScreenHeader("Today", today.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)))
-        BackupReminder(settings = settings, onBackup = onBackup)
+        BackupReminder(settings = settings, today = today, onBackup = onBackup)
 
         val current = active
         if (current != null) {
             ExCard(title = "Workout in progress") {
                 val started = Instant.ofEpochMilli(current.startedAt).atZone(ZoneId.systemDefault())
-                MutedText("${current.routineName ?: "Workout"} · started ${started.format(DateTimeFormatter.ofPattern("HH:mm", Locale.UK))}")
+                val on = if (started.toLocalDate() == today) "HH:mm" else "EEEE d MMMM 'at' HH:mm"
+                MutedText("${current.routineName ?: "Workout"} · started ${started.format(DateTimeFormatter.ofPattern(on, Locale.UK))}")
                 ExButton(
                     "Resume",
                     onClick = { onOpenWorkout(current.id) },
@@ -79,8 +80,8 @@ fun TodayScreen(
 }
 
 @Composable
-private fun BackupReminder(settings: AppSettings, onBackup: () -> Unit) {
-    val due = remember(settings) { settings.backupDue(System.currentTimeMillis()) }
+private fun BackupReminder(settings: AppSettings, today: LocalDate, onBackup: () -> Unit) {
+    val due = remember(settings, today) { settings.backupDue(System.currentTimeMillis()) }
     AnimatedVisibility(
         visible = due,
         enter = expandVertically() + fadeIn(),

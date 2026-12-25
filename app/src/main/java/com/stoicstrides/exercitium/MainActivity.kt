@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.data.StorageTrouble
+import kotlinx.coroutines.flow.catch
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -91,7 +93,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     // During a workout (if allowed in Settings) the app can show over the lock screen,
                     // and then shows only that workout.
-                    val active by container.gym.dao.observeActiveWorkout().collectAsStateWithLifecycle(null)
+                    val active by remember {
+                        container.gym.dao.observeActiveWorkout().catch { e -> if (StorageTrouble.isStorage(e)) StorageTrouble.report(e) else throw e }
+                    }.collectAsStateWithLifecycle(null)
                     val showOnLock = settings.showOnLockScreen && active != null
                     androidx.compose.runtime.LaunchedEffect(showOnLock) { setShowWhenLocked(showOnLock) }
                     AppRoot(

@@ -44,7 +44,8 @@ object WorkoutLogic {
         return when (type) {
             ExerciseType.WEIGHT_REPS -> WorkoutSet(weightKg = source.weightKg ?: d.weightKg, reps = source.reps ?: d.reps)
             ExerciseType.REPS -> WorkoutSet(reps = source.reps ?: d.reps)
-            ExerciseType.TIME -> WorkoutSet(durationSec = source.durationSec ?: d.durationSec)
+            // Nought seconds can't be started, so it's never carried on.
+            ExerciseType.TIME -> WorkoutSet(durationSec = source.durationSec?.takeIf { it > 0 } ?: d.durationSec)
             ExerciseType.DISTANCE_TIME -> WorkoutSet(
                 distanceM = source.distanceM ?: d.distanceM,
                 durationSec = source.durationSec ?: d.durationSec,

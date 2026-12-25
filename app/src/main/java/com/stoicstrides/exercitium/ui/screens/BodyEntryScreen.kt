@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.stoicstrides.exercitium.ui.components.Dial
@@ -91,27 +95,38 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
     val existing = if (isNew) null else loaded?.firstOrNull { it.entry.id == entryId }
     val zone = ZoneId.systemDefault()
 
-    var takenAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val texts = remember { mutableStateMapOf<Long, String>() }
-    var stText by remember { mutableStateOf("") }
-    var lbText by remember { mutableStateOf("") }
-    var ready by remember { mutableStateOf(isNew && importUri == null) }
-    var importing by remember { mutableStateOf(importUri != null) }
+    // Saved, so turning the phone or switching to dark mode never empties a half-filled page.
+    var takenAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    val texts = rememberSaveable(saver = byMeasure<String>()) { mutableStateMapOf() }
+    // The full value behind each box that was filled in rather than typed, which shows only one decimal.
+    val exact = rememberSaveable(saver = byMeasure<Double>()) { mutableStateMapOf() }
+    var stText by rememberSaveable { mutableStateOf("") }
+    var lbText by rememberSaveable { mutableStateOf("") }
+    var ready by rememberSaveable { mutableStateOf(isNew && importUri == null) }
+    var importing by rememberSaveable { mutableStateOf(importUri != null) }
+    var saving by remember { mutableStateOf(false) }
     var importImage by remember { mutableStateOf<ImageBitmap?>(null) }
     var notFound by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var importProblem by remember { mutableStateOf<String?>(null) }
 
+    /** What a value looks like in its box or, for stone and pounds, its two boxes. */
+    fun shownAs(m: BodyMeasure, v: Double): List<String> = when {
+        m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS ->
+            Units.kgToStonePounds(v).let { listOf(it.stone.toString(), Units.formatNumber(it.pounds, 1)) }
+        m.kind == MeasureKind.MASS && BodyStats.massInLb(unit) -> listOf(Units.formatNumber(Units.kgToLb(v), 1))
+        else -> listOf(Units.formatNumber(v, 1))
+    }
+
     fun fill(values: Map<Long, Double>) {
         measures.forEach { m ->
             val v = values[m.id] ?: return@forEach
-            when {
-                m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS -> {
-                    val sp = Units.kgToStonePounds(v)
-                    stText = sp.stone.toString()
-                    lbText = Units.formatNumber(sp.pounds, 1)
-                }
-                m.kind == MeasureKind.MASS && BodyStats.massInLb(unit) -> texts[m.id] = Units.formatNumber(Units.kgToLb(v), 1)
-                else -> texts[m.id] = Units.formatNumber(v, 1)
+            exact[m.id] = v
+            val shown = shownAs(m, v)
+            if (shown.size == 2) {
+                stText = shown[0]
+                lbText = shown[1]
+            } else {
+                texts[m.id] = shown[0]
             }
         }
     }
@@ -145,18 +160,7 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
     LaunchedEffect(existing != null, measures.isNotEmpty()) {
         if (!ready && existing != null && measures.isNotEmpty()) {
             takenAt = existing.entry.takenAt
-            measures.forEach { m ->
-                val v = existing.values[m.id] ?: return@forEach
-                when {
-                    m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS -> {
-                        val sp = Units.kgToStonePounds(v)
-                        stText = sp.stone.toString()
-                        lbText = Units.formatNumber(sp.pounds, 1)
-                    }
-                    m.kind == MeasureKind.MASS && BodyStats.massInLb(unit) -> texts[m.id] = Units.formatNumber(Units.kgToLb(v), 1)
-                    else -> texts[m.id] = Units.formatNumber(v, 1)
-                }
-            }
+            fill(existing.values)
             ready = true
         }
     }
@@ -182,7 +186,26 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
             }
         }
     }
-    val canSave = ready && !anyInvalid && values.isNotEmpty()
+    // A box nobody has changed keeps its full value, not the rounded one it shows.
+    shown.forEach { m ->
+        val v = exact[m.id] ?: return@forEach
+        val now = if (m.kind == MeasureKind.BODY_WEIGHT && unit == BodyWeightUnit.STONE_POUNDS) listOf(stText, lbText) else listOf(texts[m.id].orEmpty())
+        if (m.id in values && now == shownAs(m, v)) values[m.id] = v
+    }
+    val canSave = ready && !anyInvalid && values.isNotEmpty() && !saving
+    // One tap, one reading. It frees itself again in case the save didn't work.
+    LaunchedEffect(saving) {
+        if (saving) {
+            delay(2_000)
+            saving = false
+        }
+    }
+    // The photo itself isn't kept when the page is rebuilt, so load it again beside the values.
+    LaunchedEffect(importUri, importing) {
+        if (importUri != null && !importing && importImage == null) {
+            importImage = runCatching { SheetReader.load(context, Uri.parse(importUri)).asImageBitmap() }.getOrNull()
+        }
+    }
 
     Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
@@ -237,7 +260,12 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
         }
         ExButton(
             "Save",
-            onClick = { vm.saveEntry(existing?.entry?.id, takenAt, values, onClose) },
+            onClick = {
+                if (!saving) {
+                    saving = true
+                    vm.saveEntry(existing?.entry?.id, takenAt, values, onClose)
+                }
+            },
             enabled = canSave,
             icon = Icons.Filled.Check,
             haptic = Haptics::confirm,
@@ -289,6 +317,17 @@ fun BodyEntryScreen(entryId: Long, settings: AppSettings, onClose: () -> Unit, i
         )
     }
 }
+
+/** Keeps a map of boxes, by measure id, when the page is rebuilt. */
+private fun <T : Any> byMeasure() = listSaver<SnapshotStateMap<Long, T>, Any>(
+    save = { map -> map.entries.flatMap { listOf(it.key, it.value) } },
+    restore = { flat ->
+        mutableStateMapOf<Long, T>().apply {
+            @Suppress("UNCHECKED_CAST")
+            flat.chunked(2).forEach { (k, v) -> put(k as Long, v as T) }
+        }
+    },
+)
 
 @Composable
 private fun MeasureField(
