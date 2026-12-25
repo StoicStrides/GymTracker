@@ -130,11 +130,11 @@ class TimerController(
     }
 
     /** Ends the timers that belong to a workout which has been finished or thrown away. */
-    fun stopFor(workoutId: Long) {
+    suspend fun stopFor(workoutId: Long) {
         val t = _state.value
         if (t.countdown?.workoutId == workoutId && t.countdown.kind != CountdownKind.CUSTOM) stopCountdown()
         if (t.stopwatch?.workoutId == workoutId && t.stopwatch.setId != null) cancelStopwatch()
-        clearAsk()
+        forgetMissingSets()
     }
 
     /** Everything stops: the workouts they belonged to have been replaced. */
@@ -168,7 +168,7 @@ class TimerController(
         followClock()
         val c = _state.value.countdown ?: return@withLock
         val end = c.endAt ?: return@withLock
-        val lateSec = ((clock() - end) / 1000).toInt()
+        val lateSec = (clock() - end) / 1000
         if (lateSec < 0 && end > clock() + EARLY_MS) {
             schedule(end, c.workoutId) // fired early (time added): re-arm
             return@withLock
@@ -199,11 +199,12 @@ class TimerController(
     }
 
     /** Ticks a timed set, celebrates a record and starts the rest, less however late it is. */
-    private suspend fun tickAndRest(setId: Long, workoutId: Long?, s: AppSettings, lateSec: Int = 0) {
-        gym.setDone(setId, true)
+    private suspend fun tickAndRest(setId: Long, workoutId: Long?, s: AppSettings, lateSec: Long = 0) {
+        // As of when it ended, which matters if the phone was off for days in between.
+        gym.setDone(setId, true, at = clock() - lateSec * 1000L)
         gym.newRecord(setId)?.let { (exercise, set) -> celebrations.record(exercise, set) }
         val next = workoutId?.let { nextSet(it, setId) }
-        if (s.autoRest && next != null && lateSec < s.restSeconds) startRest(s.restSeconds - lateSec, workoutId, next)
+        if (s.autoRest && next != null && lateSec < s.restSeconds) startRest(s.restSeconds - lateSec.toInt(), workoutId, next)
     }
 
     /**

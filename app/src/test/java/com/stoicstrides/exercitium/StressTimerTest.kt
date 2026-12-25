@@ -322,6 +322,29 @@ class StressTimerTest {
     }
 
     @Test
+    fun deletingAnOldWorkoutLeavesTodaysQuestionAlone() {
+        val (old, _) = runBlocking { workout(ExerciseType.TIME, 60).also { repo.finishWorkout(it.first) } }
+        val (today, set) = runBlocking { workout(ExerciseType.WEIGHT_REPS) }
+        timers.startStopwatch(set, today)
+        runBlocking { timers.finishStopwatch(ask = true) }
+        var gone = false
+        WorkoutViewModel(repo, old, timers, MutableStateFlow(AppSettings())).delete { gone = true }
+        assertTrue(pump { gone })
+        assertEquals("today's set is still waiting for its reps", set, timers.state.value.askSetId)
+    }
+
+    @Test
+    fun aPlankFinishedLateIsTickedAsOfWhenItEnded() {
+        val (w, set) = runBlocking { workout(ExerciseType.TIME, 60) }
+        runBlocking { timers.startSetTimer(set, w, 0) }
+        val end = timers.state.value.countdown!!.endAt!!
+        now += 2 * 86_400_000L // the phone died, and is charged again two days later
+        fresh()
+        assertTrue(pump { runBlocking { repo.dao.set(set)!!.isDone } })
+        assertEquals("not two days later, which would make the old workout look like today's", end, runBlocking { repo.dao.set(set)!!.completedAt })
+    }
+
+    @Test
     fun deletingTheSetBeingTimedStopsItsTimer() = runBlocking {
         val (w, set) = workout(ExerciseType.TIME, 60)
         val vm = WorkoutViewModel(repo, w, timers, MutableStateFlow(AppSettings()))

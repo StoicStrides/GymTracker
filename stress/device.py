@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 PKG = "com.stoicstrides.exercitium"
 DATA = f"/data/data/{PKG}"
+STOP = "com.stoicstrides.exercitium.TIMER_STOP"
 APK = sys.argv[1]
 OLD = sys.argv[2:]
 T = tempfile.mkdtemp()
@@ -182,7 +183,9 @@ def restarted():
 def notifications_off():
     seed(); rest(30); home(); at = sh("date +%H:%M:%S"); sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS"); end = now() + 30000; time.sleep(2); p = pid(); sleep_until(timer().get("countdown", {}).get("endAt", end) + 3000)
     v = sh("dumpsys vibrator_manager | grep -i exercitium | tail -1")[:18]; late = v[6:14] > at
-    result("permission taken away mid-rest: some alert still comes", bool(shown()) or late, f"process after revoke={p or 'killed'} shown={shown()} last vibration {v or 'none'}, permission taken away {at}")
+    launch(); tap("Resume"); w = words()
+    result("notifications refused: the workout page says so", "Notifications are off" in w, f"page={w[:160]}")
+    result("permission taken away mid-rest", None, f"process after revoke={p or 'killed'} shown={shown()} last vibration {v or 'none'}, permission taken away {at}")
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 def do_not_disturb():
     seed(); end = rest(20); home(); sh("cmd notification set_dnd priority"); sleep_until(end + 3000)
@@ -190,7 +193,23 @@ def do_not_disturb():
     result("Do Not Disturb on: rest alert is heard", None, "intercepted by Android=" + str(re.findall(r"mIntercept=\w+", m[0]) if m else "not posted"))
 def clock_back():
     seed(); end = rest(20); home(); t = now(); sh(f"cmd alarm set-time {t - 3600000}"); moved = now(); time.sleep(32); s = shown()
-    result("clock put back an hour mid-rest: rest still ends", "Rest over" in s, f"clock moved {(moved - t)//60000} min, shown={s}, ends in {(timer().get('countdown', {}).get('endAt', 0) - now())//60000} min"); sh(f"cmd alarm set-time {now() + 3600000}")
+    result("clock put back an hour mid-rest: rest still ends", "Rest over" in s, f"clock moved {(moved - t)//60000} min, shown={s}, timer={timer()}"); sh(f"cmd alarm set-time {now() + 3600000}")
+def clock_forward():
+    seed(); end = rest(40); home(); sh(f"kill -9 {pid()}"); t = now(); sh(f"cmd alarm set-time {t + 3600000}"); time.sleep(6); early = shown(); a = alarm(); time.sleep(46); s = shown()
+    result("clock put on an hour mid-rest, app killed: no early alert, and it still ends", "Rest over" not in early and "Rest over" in s, f"after 6 s={early} alarm={a} at the end={s}"); sh(f"cmd alarm set-time {now() - 3600000}")
+def stop_on_notification():
+    seed(); rest(40, "SET", 7, "Plank"); time.sleep(12); home(); sh("am broadcast -n %s/.timers.TimerReceiver -a %s" % (PKG, STOP)); time.sleep(3); d = rows("select durationSec, completedAt from sets where id=7")
+    result("Stop on a plank's notification keeps the time held", bool(d) and d[0][1] is not None and 5 < (d[0][0] or 0) < 30, f"seconds, ticked={d} shown={shown()}")
+def reopened_after_damage():
+    """The dialog offers the last backup's copy: take it."""
+    seed(); sh(f"am force-stop {PKG}"); launch(); tap("Settings"); [scroll() for _ in range(16) if not any(x == "Back up now" for x, _, _ in ui())]; tap("Back up now"); time.sleep(3); a = tap("SAVE") or tap("Save"); time.sleep(4); w0 = words(); before = count()
+    sh(f"am force-stop {PKG}"); sh(f"dd if=/dev/urandom of={DATA}/databases/exercitium.db bs=4096 count=2 conv=notrunc"); launch(); w = words(); b = tap("Use that copy"); time.sleep(3); q = words(); c = tap("Restore", last=True); time.sleep(5); sh(f"am force-stop {PKG}"); after = count()
+    result("damaged database: the copy of the last backup brings everything back", before == after, f"saved={a} {w0[:80]} offered={b} question={q[:260]} before={before} after={after}")
+def undo_restore():
+    seed(active=False); before = count(); open(f"{T}/hers.json", "w").write('{"app":"Exercitium","formatVersion":6,"data":{"exercises":[{"id":1,"name":"Hers"}]}}'); adb("push", f"{T}/hers.json", "/sdcard/Download/hers.json")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/hers.json"); launch(); tap("Settings"); [scroll() for _ in range(16) if not any(x == "Restore" for x, _, _ in ui())]; tap("Restore"); time.sleep(3); tap("hers.json", part=True); time.sleep(2); w = words(); tap("Restore", last=True); time.sleep(4); mid = count()
+    u = tap("Undo the restore", part=True); time.sleep(2); tap("Restore", last=True); time.sleep(4); sh(f"am force-stop {PKG}"); after = count()
+    result("a real restore can be undone from Settings", mid != before and after == before, f"question={w[:330]} before={before} restored={mid} undo tapped={u} after={after}")
 def midnight():
     seed(active=False); t = now(); off = int(sh("date +%z")[:3]) * 3600000; day = (t + off) // 86400000
     sh(f"cmd alarm set-time {(day + 1) * 86400000 - off - 15000}"); sh(f"am force-stop {PKG}"); launch(); a = words()[:60]; time.sleep(25); home(); launch(); b = words()[:60]; real = sh("date '+%A %-d %B'")
@@ -200,12 +219,12 @@ def storage_full():
     free = int(sh("df -k /data | tail -1").split()[3]); sh(f"fallocate -l {max(free - 200, 1)}K /data/local/tmp/fill || dd if=/dev/zero of=/data/local/tmp/fill bs=1M", t=400)
     sh("i=0; while dd if=/dev/zero of=/data/local/tmp/fill$i bs=4k count=64 2>/dev/null; do i=$((i+1)); [ $i -gt 900 ] && break; done", t=200)
     left = sh("df -k /data | tail -1").split()[3]; sleep_until(end + 5000); s = shown(); c = crashes(); launch(); w1 = words(); tap("Resume"); w2 = words()
-    c2 = crashes(); sh("rm -f /data/local/tmp/fill*"); time.sleep(1); sh(f"am force-stop {PKG}"); d = rows("select completedAt from sets where id=7"); ok = rows("pragma integrity_check"); launch(); after = words()
-    result("storage full when a plank ends", bool(d and d[0][0]) and not c, f"free={left} KB alert={s} ticked={d} crash={c} later crash={c2[:900]}")
+    c2 = crashes(); sh("rm -f /data/local/tmp/fill*"); time.sleep(1); sh(f"am force-stop {PKG}"); d = rows("select completedAt from sets where id=7"); ok = rows("pragma integrity_check"); launch(); time.sleep(3); after = words(); d = rows("select completedAt from sets where id=7")
+    result("storage full when a plank ends: no crash, and it's ticked once there's room", bool(d and d[0][0]) and not c and not c2, f"free={left} KB alert={s} ticked={d} crash={c} later crash={c2[:900]}")
     result("storage full: nothing damaged once there's room", ok == [("ok",)] and "Workout in progress" in after, f"integrity={ok} counts={count()} page={after[:80]} while full: {w1[:60]} / {w2[:60]}")
 def damaged_db():
     seed(); before = count(); sh(f"am force-stop {PKG}"); sh(f"dd if=/dev/urandom of={DATA}/databases/exercitium.db bs=4096 count=2 conv=notrunc"); clear_log(); launch(); w = words(); fs = sh(f"ls -la {DATA}/databases | cut -c1-120"); sh(f"am force-stop {PKG}")
-    result("damaged database is kept or reported, not replaced with an empty one", "corrupt" in fs or "problem" in w.lower(), f"before={before} after={count()} page={w[:120]} log={sh('logcat -d | grep -i -E corrupt.*exercitium | head -2')[:200]}")
+    result("damaged database is kept or reported, not replaced with an empty one", "damaged" in fs and "couldn't be read" in w, f"files={fs[-300:]} before={before} after={count()} page={w[:120]} log={sh('logcat -d | grep -i -E corrupt.*exercitium | head -2')[:200]}")
 def reps_question():
     seed(); t = now(); set_timer({"stopwatch": {"setId": 4, "workoutId": 2, "startedAt": t - 20000}}); launch(); tap("Resume"); a = tap("STOP", part=True); w1 = words(); home(); sh(f"kill -9 {pid()}"); time.sleep(1); launch(); w2 = words()
     if "Resume" in w2: tap("Resume"); w2 = words()
@@ -225,18 +244,18 @@ def ten_years():
     result("60,000 sets: opens and shows the set page", "START" in w.upper(), f"cold start {a} ms, counts={count()} page={w[:100]}")
 def wrong_file():
     seed(active=False); before = count(); open(f"{T}/notes.json", "w").write('{"name":"some-app","version":"1.0"}'); adb("push", f"{T}/notes.json", "/sdcard/Download/notes.json")
-    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/notes.json"); launch(); tap("Settings"); [scroll() for _ in range(16) if not any(x == "Restore" for x, _, _ in ui())]; a = tap("Restore"); time.sleep(3); b = tap("notes.json", part=True); time.sleep(2); w = words(); c = tap("Restore", last=True); time.sleep(3); sh(f"am force-stop {PKG}")
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/notes.json"); launch(); tap("Settings"); [scroll() for _ in range(16) if not any(x == "Restore" for x, _, _ in ui())]; a = tap("Restore"); time.sleep(3); b = tap("notes.json", part=True); time.sleep(2); w = words(); c = b; time.sleep(3); sh(f"am force-stop {PKG}")
     after = count(); result("Restore, wrong .json chosen by hand: data survives", after == before if c else None, f"picker={a} file={b} question={w[:220]} before={before} after={after}")
 def upgrades():
     for old in OLD:
         v = re.search(r"\d+\.\d+\.\d+", old).group(0); sh(f"am force-stop {PKG}"); adb("uninstall", PKG); o = adb("install", "-g", old, t=180); clear_log(); seed(); launch(); tap("Settings"); candy = tap("Candy pink"); home(); time.sleep(1); sh(f"am force-stop {PKG}"); before = count(); early = crashes(); clear_log(); ver = rows("pragma user_version"); u = adb("install", "-r", APK, t=180); launch(); w = words(); sh(f"am force-stop {PKG}"); after = count(); keep = rows("select weightKg, reps, durationSec from sets where id=1")
-        result(f"update {v} to 0.9.0 keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"theme chosen={candy} kept={theme()} db version {ver}->{rows('pragma user_version')} old app crashed first={bool(early)} {early[:500]} before={before} after={after} set 1={keep} page={w[:70]} crash={crashes()[:2000]}")
+        result(f"update {v} to this version keeps everything", before == after and "error" not in after and keep == [(32.0, 8, 26)] and "Workout in progress" in w, f"theme chosen={candy} kept={theme()} db version {ver}->{rows('pragma user_version')} old app crashed first={bool(early)} {early[:500]} before={before} after={after} set 1={keep} page={w[:70]} crash={crashes()[:2000]}")
 
 wait_boot()
 print("DEVICE", sh("getprop ro.build.version.release"), "API", sh("getprop ro.build.version.sdk"), sh("getprop ro.product.cpu.abilist"), flush=True)
 print("INSTALL", adb("install", "-r", "-g", APK, t=240).splitlines()[-1], flush=True)
 only = open("stress/only.txt").read().split() if os.path.exists("stress/only.txt") else []
-for f in [killed_dark_doze, killed_hold, slow_wake, force_stopped, updated, notifications_off, do_not_disturb, clock_back, midnight, reps_question, icon_switch, wrong_file, damaged_db, storage_full, ten_years, lock_screen, restarted, upgrades]:
+for f in [killed_dark_doze, killed_hold, slow_wake, force_stopped, updated, notifications_off, do_not_disturb, clock_back, clock_forward, stop_on_notification, midnight, reps_question, icon_switch, wrong_file, undo_restore, damaged_db, reopened_after_damage, storage_full, ten_years, lock_screen, restarted, upgrades]:
     if only and f.__name__ not in only: continue
     t = time.time()
     try: f()

@@ -2,7 +2,6 @@ package com.stoicstrides.exercitium.ui.screens
 
 import com.stoicstrides.exercitium.ui.LEFT_OPEN_MS
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.runtime.rememberUpdatedState
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -534,20 +533,17 @@ internal fun workoutSubtitle(ui: WorkoutUi): String {
 @Composable
 private fun LeftOpenQuestion(ui: WorkoutUi, vm: WorkoutViewModel, onClose: () -> Unit, onReplace: (Long) -> Unit) {
     var carriedOn by rememberSaveable(ui.workout.id) { mutableLongStateOf(0L) }
-    var old by remember(ui.workout.id) { mutableStateOf(false) }
-    val latest by rememberUpdatedState(ui)
-    // Asked on opening the page or coming back to it, never in the middle of using it.
+    // Judged from when the page was opened or come back to, so it never asks in the middle of a workout.
+    var openedAt by remember(ui.workout.id) { mutableLongStateOf(0L) }
     LifecycleResumeEffect(ui.workout.id) {
-        val now = System.currentTimeMillis()
-        old = latest.leftOpen(now) && now - carriedOn > LEFT_OPEN_MS
+        openedAt = System.currentTimeMillis()
         onPauseOrDispose { }
     }
-    if (!old || !ui.active) return
+    if (openedAt == 0L || !ui.leftOpen(openedAt) || openedAt - carriedOn <= LEFT_OPEN_MS) return
     val ticked = ui.sets.count { it.isDone }
     if (ticked == 0) {
         LaunchedEffect(ui.workout.id) {
             vm.beginToday()
-            old = false
         }
         return
     }
@@ -566,10 +562,7 @@ private fun LeftOpenQuestion(ui: WorkoutUi, vm: WorkoutViewModel, onClose: () ->
                 )
                 ExButton("Finish it and start fresh", onClick = { vm.finishOld(startAgain = true) { new -> if (new != null) onReplace(new) else onClose() } }, modifier = Modifier.fillMaxWidth())
                 ExButton("Just finish it", onClick = { vm.finishOld(startAgain = false) { onClose() } }, kind = ButtonKind.Secondary, modifier = Modifier.fillMaxWidth())
-                ExButton("Carry on with it", onClick = {
-                    carriedOn = System.currentTimeMillis()
-                    old = false
-                }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
+                ExButton("Carry on with it", onClick = { carriedOn = System.currentTimeMillis() }, kind = ButtonKind.Quiet, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {},

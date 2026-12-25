@@ -227,6 +227,36 @@ class StressDataTest {
     }
 
     @Test
+    fun anUndoThatFailsKeepsTheCopyItWasUndoingFrom() = runBlocking {
+        history()
+        val mine = backups.exportData()
+        backups.restore(BackupFile(data = BackupData(exercises = listOf(Exercise(id = 1, name = "Hers"))))).getOrThrow()
+        val kept = (backups.readKept(BackupManager.Kept.BEFORE_RESTORE).getOrThrow() as DecodeResult.Ok).backup
+        // It goes wrong halfway (the phone fills up, say).
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER full BEFORE INSERT ON sets BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+        assertTrue(backups.restore(kept).isFailure)
+        sql.execSQL("DROP TRIGGER full")
+        assertEquals("Hers", repo.dao.allExercises().single().name)
+        val still = (backups.readKept(BackupManager.Kept.BEFORE_RESTORE).getOrThrow() as DecodeResult.Ok).backup
+        assertEquals("the only copy of the first phone's data", mine, still.data)
+    }
+
+    @Test
+    fun aPlaceThatIsSlowToShowTheFileIsGivenAMoment() = runBlocking {
+        history()
+        val target = File(context.cacheDir, "slow.json")
+        val uri = Uri.parse("content://files/slow.json")
+        var asked = 0
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { target.outputStream() }
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+            // Nothing before; then not quite ready the first time it's checked.
+            if (asked++ < 2) ByteArray(0).inputStream() else target.inputStream()
+        }
+        assertTrue("${backups.writeTo(uri).exceptionOrNull()?.message}", settings.current().lastBackupAtMillis != null)
+    }
+
+    @Test
     fun aHugeFileIsRefusedWithoutReadingItAll() = runBlocking {
         val uri = Uri.parse("content://files/film.json")
         var given = 0L

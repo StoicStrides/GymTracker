@@ -226,9 +226,9 @@ class GymRepository(
      * Ticks or unticks a set. Ticking carries its weight on to the exercise's later unticked sets,
      * so the next set starts at the weight just lifted.
      */
-    suspend fun setDone(setId: Long, done: Boolean) = editLock.withLock {
+    suspend fun setDone(setId: Long, done: Boolean, at: Long = clock()) = editLock.withLock {
         val s = dao.set(setId) ?: return@withLock
-        dao.updateSet(s.copy(completedAt = if (done) (s.completedAt ?: clock()) else null))
+        dao.updateSet(s.copy(completedAt = if (done) (s.completedAt ?: at) else null))
         val weight = s.weightKg
         if (done && weight != null) {
             dao.setsFor(s.workoutExerciseId)

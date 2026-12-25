@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.data.backup
 
+import kotlinx.coroutines.delay
 import android.database.sqlite.SQLiteConstraintException
 import com.stoicstrides.exercitium.data.BodyRepository
 import com.stoicstrides.exercitium.data.StorageTrouble
@@ -47,17 +48,20 @@ class BackupManager(
         runCatching { BackupCodec.decode(file(kept).readText()) }
     }
 
-    /** Written beside the old copy and then swapped in, so there is always a whole one. */
-    private fun keep(target: File, text: String) {
+    /** Writes a copy beside the old one. It takes its place only when [swapIn] is called, so there is always a whole one. */
+    private fun prepare(target: File, text: String): File {
         folder.mkdirs()
         val part = File(folder, target.name + ".part")
         try {
             part.writeText(text)
-            check(part.renameTo(target)) { "Couldn't keep a copy" }
-        } finally {
+        } catch (e: IOException) {
             part.delete()
+            throw e
         }
+        return part
     }
+
+    private fun swapIn(part: File, target: File) = check(part.renameTo(target)) { "Couldn't keep a copy" }
 
     private suspend fun everything(now: Long) = BackupCodec.encode(
         BackupFile(
@@ -79,14 +83,20 @@ class BackupManager(
             val old = runCatching { readAll(uri) }.getOrNull()?.takeIf { it.isNotEmpty() }
             try {
                 write(uri, bytes)
-                val back = runCatching { readAll(uri) }.getOrElse { error("it was written but couldn't be checked. Open the file to be sure") }
-                check(back.contentEquals(bytes)) { "the file came out incomplete" }
+                // Some places take a moment to show a new file.
+                var whole = false
+                for (wait in listOf(0L, 400L, 1_200L)) {
+                    delay(wait)
+                    whole = runCatching { readAll(uri).contentEquals(bytes) }.getOrDefault(false)
+                    if (whole) break
+                }
+                check(whole) { "the file couldn't be read back whole" }
             } catch (e: Exception) {
                 val putBack = old != null && runCatching { write(uri, old); readAll(uri).contentEquals(old) }.getOrDefault(false)
                 throw IOException(StorageTrouble.words(e) + if (putBack) ". The backup that was there is unharmed" else ". Don't rely on that file", e)
             }
             // Helpful extras: the backup itself is already safe.
-            runCatching { keep(lastBackup, bytes.toString(Charsets.UTF_8)) }
+            runCatching { swapIn(prepare(lastBackup, bytes.toString(Charsets.UTF_8)), lastBackup) }
             runCatching { settings.update { it.copy(lastBackupAtMillis = now) } }
             Unit
         }
@@ -126,14 +136,17 @@ class BackupManager(
      */
     suspend fun restore(backup: BackupFile): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val copy = runCatching { keep(beforeRestore, everything(System.currentTimeMillis())) }.exceptionOrNull()
-            if (copy != null) throw IOException("${StorageTrouble.words(copy)}. Nothing was changed", copy)
+            val copy = runCatching { prepare(beforeRestore, everything(System.currentTimeMillis())) }
+                .getOrElse { e -> throw IOException("${StorageTrouble.words(e)}. Nothing was changed", e) }
             try {
                 importData(backup.data)
             } catch (e: Exception) {
+                copy.delete()
                 val why = if (StorageTrouble.isStorage(e) && e !is SQLiteConstraintException) StorageTrouble.words(e) else "the backup is damaged"
                 throw IOException("$why. Nothing was changed", e)
             }
+            // Only now, in case this restore was itself undoing one from the older copy.
+            swapIn(copy, beforeRestore)
             // A timer running now belongs to a set that has just been replaced.
             onReplaced()
             // Backups from before body readings leave the page without its usual boxes.

@@ -501,8 +501,8 @@ class WorkoutViewModel(
     fun finishOld(startAgain: Boolean, onDone: (Long?) -> Unit) {
         val ui = ui() ?: return
         viewModelScope.launch {
-            timers.stopFor(workoutId)
             repo.finishWorkout(workoutId, ui.lastDone)
+            timers.stopFor(workoutId)
             val s = settingsNow.value
             onDone(if (startAgain) repo.startWorkout(ui.workout.routineId, defaultWeightKg(s.gymWeightUnit, s.weightStepsKg)) else null)
         }
