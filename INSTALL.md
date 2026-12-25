@@ -250,3 +250,14 @@ Make a backup first (Settings → Back up now). This version upgrades the databa
 - [ ] Candy pink: the new lights and plates are off to begin with, and confetti and hearts are as they were.
 - [ ] Swipe between exercises, and swipe a set left in the overview to delete it, then Undo.
 - [ ] A one-minute rest with the light on: check it isn't distracting, and that the phone doesn't get warm.
+
+## After the stress test (0.9.1)
+
+- [ ] Oppo only: Settings → Apps → Exercitium → allow auto-launch, so a timer can carry on after a restart.
+- [ ] Start a rest, swipe the app away and lock the phone. Does it alert on time?
+- [ ] The same, after leaving the phone untouched for an hour first.
+- [ ] Start a four-minute timer and restart the phone. After unlocking, does it still end?
+- [ ] Back up to where you normally save. It should say "Backup saved".
+- [ ] Start a plank, lock the phone, press Stop on the notification. The set is ticked with the time held.
+- [ ] Rest for two minutes with the edge light on. Does the phone get warm?
+- [ ] Photograph a real result sheet and check every value.
