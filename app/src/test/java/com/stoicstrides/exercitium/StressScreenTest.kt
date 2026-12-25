@@ -673,6 +673,101 @@ class StressScreenTest {
         }
     }
 
+    // ---------------------------------------------------------------- What the app says when things go wrong
+
+    @Test
+    fun afterStorageFillsUpTryAgainBringsThePageBack() {
+        seed(plain)
+        launch {
+            com.stoicstrides.exercitium.data.StorageTrouble.report(java.io.IOException("write failed: ENOSPC (No space left on device)"))
+            run(700)
+            text("the phone's storage is full", part = true)
+            picture("storage-full")
+            text("Try again").performClick()
+            run(2000)
+            assertTrue(!words().contains("Couldn't save"))
+            openSet("Chest press")
+            ring("START")
+        }
+    }
+
+    @Test
+    fun aDamagedDatabaseIsMentionedOnceAndOffersTheLastBackup() {
+        val file = File(app.cacheDir, "mine.json")
+        seed(plain)
+        runBlocking {
+            app.container.backup.writeTo(android.net.Uri.fromFile(file)).getOrThrow()
+            gym.dao.activeWorkout()!!.let { gym.deleteWorkout(it.id) }
+        }
+        File(app.filesDir, "database-was-damaged").writeText("1")
+        com.stoicstrides.exercitium.data.db.KeepDamaged.load(app)
+        launch {
+            text("Your saved workouts couldn't be read")
+            picture("damaged")
+            text("Use that copy").performClick()
+            run(900)
+            text("It holds 1 workout", part = true)
+            picture("restore-question")
+            text("Restore").performClick()
+            run(1500)
+            text("Workout in progress")
+            assertTrue(!File(app.filesDir, "database-was-damaged").exists())
+        }
+    }
+
+    @Test
+    fun theNotificationsNoteCanBeHidden() {
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        seed(plain)
+        launch {
+            openSet("Chest press")
+            picture("notifications-off")
+            assertReachable("START", ring("START"))
+            text("Hide").performClick()
+            run(500)
+            assertTrue(!words().contains("Notifications are off"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h420dp-420dpi")
+    fun theRestCanBeUsedWithTwoAppsOnScreen() {
+        seed(plain)
+        launch {
+            openSet("Chest press")
+            timers.startRest(90, 1)
+            run(700)
+            slideUp()
+            picture("split-rest")
+            assertReachable("Skip", text("Skip"))
+            assertReachable("+15 s", text("+15 s"))
+            text("+15 s").performClick()
+            run(300)
+            assertEquals(105_000L, timers.state.value.countdown?.totalMs)
+        }
+    }
+
+    @Test
+    fun theRepsQuestionSurvivesARebuildAndCanBeDiscarded() {
+        val w = seed(plain.copy(countInSeconds = 0))
+        launch { s ->
+            openSet("Chest press")
+            val set = runBlocking { gym.dao.workoutSets(w).first().id }
+            ring("START").performClick()
+            run(1200)
+            ring("STOP").performClick()
+            run(900)
+            s.recreate()
+            run(1500)
+            text("How many reps?")
+            text("Discard this time").performClick()
+            run(700)
+            ring("START")
+            assertEquals(null, timers.state.value.askSetId)
+            assertTrue(runBlocking { !gym.dao.set(set)!!.isDone })
+        }
+    }
+
     // ---------------------------------------------------------------- Restored nonsense
 
     @Test
