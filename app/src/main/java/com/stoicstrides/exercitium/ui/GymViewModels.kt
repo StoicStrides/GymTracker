@@ -397,6 +397,7 @@ class WorkoutViewModel(
                 val rungs = com.stoicstrides.exercitium.domain.RungLogic.forPicker(
                     row.exercisePicker ?: settings.weightPicker, settings.weightStepsKg, settings.gymWeightUnit,
                     histories.value[row.entry.exerciseId].orEmpty(), listOfNotNull(it.weightKg),
+                    removedAt = { kg -> settings.weightRemovedAt(row.entry.exerciseId, kg) },
                 )
                 WorkoutLogic.step(
                     it, field, steps, settings.gymWeightUnit, settings.distanceUnit,

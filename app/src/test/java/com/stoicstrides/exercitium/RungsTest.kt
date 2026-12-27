@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import com.stoicstrides.exercitium.ui.components.Laps
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +55,47 @@ class RungsTest {
         val r = RungLogic.stack(MATRIX_STACK_KG, logged(20.0, 20.5, 21.0, 21.5, 22.0, 22.5), emptyList())
         assertEquals(setOf(22.5, 22.0, 21.5, 21.0), r.own)
         assertFalse(20.0 in r.all)
+    }
+
+    @Test
+    fun aRemovedWeightStaysOffUntilItsLiftedAgain() {
+        val removed = { kg: Double -> if (kg == 27.5) 100L else null }
+        val before = logged(27.5, 34.5) // both logged at 1
+        assertEquals(setOf(34.5), RungLogic.stack(MATRIX_STACK_KG, before, emptyList(), removed).own)
+        assertEquals(setOf(34.5), RungLogic.dial(kg, before, emptyList(), removed).own)
+        // Chosen again: it's there while it's in use.
+        assertEquals(setOf(27.5, 34.5), RungLogic.stack(MATRIX_STACK_KG, before, listOf(27.5), removed).own)
+        // Lifted again: it's back for good.
+        val again = before + ExerciseSetRow(WorkoutSet(id = 9, weightKg = 27.5, reps = 8, completedAt = 101), epochDay = 9, workoutId = 2)
+        assertEquals(setOf(27.5, 34.5), RungLogic.stack(MATRIX_STACK_KG, again, emptyList(), removed).own)
+    }
+
+    @Test
+    fun removingAWeightNeverBringsBackAnOlderOne() {
+        val removed = { kg: Double -> if (kg == 22.5) 100L else null }
+        val r = RungLogic.stack(MATRIX_STACK_KG, logged(20.0, 20.5, 21.0, 21.5, 22.0, 22.5), emptyList(), removed)
+        assertEquals(setOf(22.0, 21.5, 21.0), r.own)
+    }
+
+    @Test
+    fun aRemovedWeightBelongsToItsExerciseAndSurvivesABackup() {
+        val s = com.stoicstrides.exercitium.data.settings.AppSettings().withWeightRemoved(7, 27.5, 100L)
+        assertEquals(100L, s.weightRemovedAt(7, 27.5))
+        assertEquals(null, s.weightRemovedAt(8, 27.5))
+        val copy = com.stoicstrides.exercitium.data.backup.BackupCodec.encode(com.stoicstrides.exercitium.data.backup.BackupFile(appVersion = "t", createdAtMillis = 1, settings = s))
+        val back = com.stoicstrides.exercitium.data.backup.BackupCodec.decode(copy) as com.stoicstrides.exercitium.data.backup.DecodeResult.Ok
+        assertEquals(100L, back.backup.settings.weightRemovedAt(7, 27.5))
+        assertEquals(null, s.withWeightRemoved(7, 27.5, null).weightRemovedAt(7, 27.5))
+    }
+
+    @Test
+    fun aRingIsFullAtOneTurnAndLapsAfterThat() {
+        assertEquals(Laps(0, 0f), Laps.of(0f))
+        assertEquals(Laps(0, 0.5f), Laps.of(0.5f))
+        assertEquals(Laps(0, 1f), Laps.of(1f))
+        assertEquals(Laps(1, 0.5f), Laps.of(1.5f))
+        assertEquals(Laps(1, 1f), Laps.of(2f))
+        assertEquals(Laps(2, 0.25f), Laps.of(2.25f))
     }
 
     @Test

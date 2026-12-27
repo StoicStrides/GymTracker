@@ -343,10 +343,11 @@ class WalkthroughTest {
         val root = rule.onAllNodes(isRoot())[0]
         val radius = ringRadius(mid)
         fun at(turn: Double) = Offset(mid.x + (radius * sin(turn * 2 * PI)).toFloat(), mid.y - (radius * cos(turn * 2 * PI)).toFloat())
-        val from = before / 180_000.0
+        // The whole circle is the usual 90 seconds.
+        val from = before / 90_000.0
         root.performTouchInput { down(at(from)) }
         for (i in 1..20) {
-            root.performTouchInput { moveTo(at(from - i / 20.0 / 3)) }
+            root.performTouchInput { moveTo(at(from - i / 20.0 * 2 / 3)) }
             run(16)
         }
         picture("winding")

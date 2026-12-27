@@ -17,12 +17,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.stoicstrides.exercitium.ui.theme.gold
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class ThemeColorsTest {
+
+    @Test
+    fun aSecondLapOfTheRestRingStandsOutInEveryTheme() {
+        for (f in com.stoicstrides.exercitium.data.settings.ThemeFamily.entries) for (dark in listOf(false, true)) {
+            val c = com.stoicstrides.exercitium.ui.theme.Palettes.of(f, dark)
+            org.junit.Assert.assertTrue("$f dark=$dark", com.stoicstrides.exercitium.ui.theme.ThemeColors.different(c.gold(f), c.accent))
+        }
+    }
 
     @Test
     fun overridesApplyOnlyToTheirThemeAndMode() {

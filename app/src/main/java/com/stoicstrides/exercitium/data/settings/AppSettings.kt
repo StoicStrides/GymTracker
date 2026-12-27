@@ -81,7 +81,14 @@ data class AppSettings(
     val platesLift: Boolean? = null,
     /** Null follows the theme: Heavy for Dark academia, Full for Candy pink. */
     val vibration: VibrationLevel? = null,
+    /** Added weights taken off an exercise's stack or dial, and when. Lifting one again brings it back. */
+    val removedWeights: Map<String, Long> = emptyMap(),
 ) {
+    private fun weightKey(exerciseId: Long, kg: Double) = "$exerciseId:" + String.format(java.util.Locale.ROOT, "%.2f", kg)
+    fun weightRemovedAt(exerciseId: Long, kg: Double): Long? = removedWeights[weightKey(exerciseId, kg)]
+    fun withWeightRemoved(exerciseId: Long, kg: Double, at: Long?): AppSettings =
+        copy(removedWeights = if (at == null) removedWeights - weightKey(exerciseId, kg) else removedWeights + (weightKey(exerciseId, kg) to at))
+
     private val quiet: Boolean get() = themeFamily == ThemeFamily.CANDY_PINK
     val setFlareOn: Boolean get() = effects && (setFlare ?: !quiet)
     val restLightOn: Boolean get() = effects && (restLight ?: !quiet)

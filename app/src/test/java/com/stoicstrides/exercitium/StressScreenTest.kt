@@ -185,6 +185,116 @@ class StressScreenTest {
         run(900)
     }
 
+    // ---------------------------------------------------------------- Tweaks for 0.9.2
+
+    private fun sets(workout: Long) = runBlocking { gym.dao.workoutExercises(workout).first().let { gym.dao.setsFor(it.id) } }
+
+    /** Two finished sets a week ago, 32 kg then 27.5 kg, and today's workout open on them. */
+    private fun withLastWeek(settings: AppSettings): Long {
+        val old = seed(settings, daysAgo = 7)
+        runBlocking {
+            val s = sets(old)
+            listOf(32.0, 27.5).forEachIndexed { i, kg ->
+                gym.editSet(s[i].id) { it.copy(weightKg = kg, reps = 10 - i, durationSec = 40) }
+                gym.setDone(s[i].id, true)
+            }
+            gym.finishWorkout(old)
+        }
+        return runBlocking { gym.startWorkout(gym.dao.workout(old)!!.routineId, 14.0) }
+    }
+
+    @Test
+    fun beforeTheFirstSetItShowsLastTimesFirst() {
+        val id = withLastWeek(plain)
+        launch {
+            openSet("Chest press")
+            text("First set last time")
+            assertTrue(words(), "Last time 32 kg" in words())
+            // Once there's a set today, that's the one to compare with.
+            runBlocking {
+                gym.editSet(sets(id)[0].id) { it.copy(weightKg = 37.0, reps = 9) }
+                gym.setDone(sets(id)[0].id, true)
+            }
+            run(1500)
+            text("Previous set")
+            assertTrue(words(), "Last set 37 kg" in words())
+        }
+    }
+
+    private fun removed(workout: Long) = runBlocking {
+        app.container.settings.current().weightRemovedAt(gym.dao.workoutExercises(workout).first().exerciseId, 27.5) != null
+    }
+
+    @Test
+    fun anAddedWeightCanBeRemovedAndPutBack() {
+        val id = withLastWeek(plain)
+        // The second set starts from last time's 27.5 kg.
+        assertEquals(27.5, sets(id)[1].weightKg!!, 0.001)
+        launch {
+            openSet("Chest press")
+            described("Exercise options").performClick()
+            run(900)
+            picture("remove-weight")
+            described("Remove 27.5 kg").performClick()
+            run(1200)
+            picture("weight-removed")
+            assertEquals("the first set is left alone", 32.0, sets(id)[0].weightKg!!, 0.001)
+            assertEquals("the second moves to the nearest", 27.0, sets(id)[1].weightKg!!, 0.001)
+            assertTrue(removed(id))
+            text("Undo").performClick()
+            run(900)
+            assertEquals(27.5, sets(id)[1].weightKg!!, 0.001)
+            assertTrue(!removed(id))
+            described("Exercise options").performClick()
+            run(900)
+            described("Remove 27.5 kg").performClick()
+            run(1200)
+            described("Exercise options").performClick()
+            run(900)
+            assertTrue(words(), "Added weights" !in words())
+            // Nothing already lifted changes.
+            val history = runBlocking { gym.dao.exerciseHistory(gym.dao.workoutExercises(id).first().exerciseId) }
+            assertTrue(history.any { it.set.weightKg == 27.5 })
+        }
+    }
+
+    @Test
+    fun aRestFillsTheRingAndCanBeTurnedPastFull() {
+        val id = seed(plain.copy(restSeconds = 90))
+        launch {
+            openSet("Chest press")
+            timers.startRest(90, id, sets(id)[0].id)
+            run(1500)
+            picture("ring-full")
+            val b = text("REST").fetchSemanticsNode().boundsInRoot
+            val root = rule.onAllNodes(isRoot())[0]
+            val mid = b.center
+            // The tappable middle is 74% of the ring; the rim is just outside it.
+            val r = b.width / 2 / 0.74f * 0.93f
+            fun at(turn: Double) = Offset((mid.x + r * kotlin.math.sin(turn * 2 * Math.PI)).toFloat(), (mid.y - r * kotlin.math.cos(turn * 2 * Math.PI)).toFloat())
+            fun drag(from: Double, to: Double) {
+                root.performTouchInput { down(at(from)) }
+                run(50)
+                for (i in 1..30) {
+                    root.performTouchInput { moveTo(at(from + (to - from) * i / 30)) }
+                    run(16)
+                }
+                picture("ring-turned-${(to * 100).toInt()}")
+                root.performTouchInput { up() }
+                run(700)
+            }
+            drag(0.0, 0.5)
+            val left = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis()) / 1000
+            assertTrue("half a turn past full should be about 130 s, not $left", left in 124..136)
+            drag(0.5, 1.75)
+            val most = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis()) / 1000
+            assertTrue("and on round again: about 240 s, not $most", most in 232..248)
+            drag(0.75, -1.5)
+            val less = TimerMath.remainingMs(timers.state.value.countdown!!, System.currentTimeMillis()) / 1000
+            assertTrue("and back again: about 38 s, not $less", less in 30..46)
+        }
+    }
+
     @Test
     fun theAppStaysUpright() {
         val info = app.packageManager.getActivityInfo(android.content.ComponentName(app, MainActivity::class.java), 0)

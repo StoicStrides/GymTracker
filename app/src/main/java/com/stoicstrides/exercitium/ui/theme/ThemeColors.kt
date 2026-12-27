@@ -98,6 +98,10 @@ object ThemeColors {
         return if (la > lb) la / lb else lb / la
     }
 
+    /** Whether two colours side by side are plainly different, in shade or in hue. */
+    fun different(a: Color, b: Color): Boolean =
+        kotlin.math.sqrt((a.red - b.red).let { it * it } + (a.green - b.green).let { it * it } + (a.blue - b.blue).let { it * it }) >= 0.35f
+
     /** Pairs that have become hard to read. */
     fun readabilityProblems(c: ExColors): List<String> = buildList {
         if (contrast(c.text, c.background) < 4.5) add("Text on the background")

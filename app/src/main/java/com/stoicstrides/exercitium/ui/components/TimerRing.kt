@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -52,19 +53,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import com.stoicstrides.exercitium.ui.theme.Buzz
 import com.stoicstrides.exercitium.ui.theme.Ex
+import com.stoicstrides.exercitium.ui.theme.ExColors
+import com.stoicstrides.exercitium.ui.theme.ThemeColors
 import com.stoicstrides.exercitium.ui.theme.gold
 import com.stoicstrides.exercitium.ui.theme.onGold
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
-/** The rest on the ring: grab the rim to change it. A full turn is [turnSec]; [usualSec] is marked and clicks firmly. */
-class RingRest(val leftSec: () -> Float, val turnSec: Int, val usualSec: Int, val onSet: (Int) -> Unit)
+/**
+ * The rest on the ring: grab the rim to change it. A full turn is [turnSec], your usual rest. Longer than
+ * that goes round again in gold, over the part already there.
+ */
+class RingRest(val leftSec: () -> Float, val turnSec: Int, val onSet: (Int) -> Unit) {
+    /** As far as it can be turned: ten minutes, or three times round if that's more. */
+    val mostSec: Int get() = maxOf(600, minOf(turnSec * 3, 3600))
+}
+
+/** Where a ring filled [fraction] times has got to: whole turns underneath, and how much of the next is on top. */
+data class Laps(val under: Int, val part: Float) {
+    companion object {
+        fun of(fraction: Float): Laps {
+            if (fraction <= 0f) return Laps(0, 0f)
+            // Exactly full is one whole turn, not the start of a second.
+            val under = (ceil(fraction) - 1).toInt()
+            return Laps(under, fraction - under)
+        }
+    }
+}
 
 /**
  * The big timer: tap the middle to start, stop or go early. The filled part springs between states, so
@@ -107,6 +130,8 @@ fun TimerRing(
     val restNow by rememberUpdatedState(rest)
     val goal = { restNow?.let { r -> if (turning) turned / r.turnSec else r.leftSec() / r.turnSec } ?: fraction() }
     val shown = follow(feel.ringStiffness, feel.ringDrag, hold = { turning }, target = goal)
+    // Springing up to a full ring overshoots it a little, which mustn't look like a second lap.
+    val lapping = remember { booleanArrayOf(false) }
     val handle by animateFloatAsState(if (rest != null) 1f else 0f, if (reduced) snap() else feel.settle(), label = "handle")
 
     val kick = remember { Animatable(1f) }
@@ -155,7 +180,8 @@ fun TimerRing(
                         if (hypot(from.x, from.y) < size.width / 2f * 0.74f) return@awaitEachGesture
                         val r = restNow ?: return@awaitEachGesture
                         down.consume()
-                        turned = r.leftSec().coerceIn(5f, r.turnSec.toFloat())
+                        val most = maxOf(r.mostSec.toFloat(), r.leftSec())
+                        turned = r.leftSec().coerceIn(5f, most)
                         var stop = (turned / 5).roundToInt() * 5
                         var a = angle(down.position)
                         turning = true
@@ -167,11 +193,11 @@ fun TimerRing(
                             if (delta > 180) delta -= 360
                             if (delta < -180) delta += 360
                             a = now
-                            turned = (turned + delta / 360f * r.turnSec).coerceIn(5f, r.turnSec.toFloat())
+                            turned = (turned + delta / 360f * r.turnSec).coerceIn(5f, most)
                             val s = (turned / 5).roundToInt() * 5
                             if (s != stop) {
                                 stop = s
-                                if (s == r.usualSec) Buzz.firm() else Buzz.tick()
+                                if (s % r.turnSec == 0) Buzz.firm() else Buzz.tick()
                             }
                         }
                         if (finished) restNow?.onSet?.invoke(stop)
@@ -190,22 +216,30 @@ fun TimerRing(
                 }
                 drawCircle(c.surface, radius = radius - stroke / 2 - 1.dp.toPx())
                 drawCircle(c.accentSoft, radius = radius, style = Stroke(stroke))
-                val f = shown.floatValue.coerceIn(0f, 1f)
-                if (f > 0.002f) drawArc(c.accent, -90f, 360f * f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                val at = shown.floatValue.coerceAtLeast(0f)
+                val over = goal() > 1.0005f
+                if (over) lapping[0] = true else if (at <= 1f) lapping[0] = false
+                val f = if (lapping[0]) at else at.coerceAtMost(1f)
+                val laps = Laps.of(f)
+                // Each lap covers the one before: accent, gold, accent...
+                val colours = listOf(c.accent, c.lap(family))
+                if (laps.under > 0) drawCircle(colours[(laps.under - 1) % 2], radius, style = Stroke(stroke))
+                if (laps.part > 0.002f) drawArc(colours[laps.under % 2], -90f, 360f * laps.part, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 restNow?.let { r ->
-                    // A mark for every minute, and a gold one at your usual rest.
+                    // A mark every 15 seconds (30 for a long rest), and a gold one at the top for your usual rest.
                     val outer = radius - stroke / 2 - 4.dp.toPx()
-                    for (m in 0 until r.turnSec / 60) rotate(m * 60f / r.turnSec * 360f) {
+                    val each = if (r.turnSec <= 180) 15 else if (r.turnSec <= 600) 30 else 300
+                    for (s in each until r.turnSec step each) rotate(s * 360f / r.turnSec) {
                         drawLine(c.textMuted, Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 6.dp.toPx()), 2.5.dp.toPx(), StrokeCap.Round)
                     }
-                    if (r.usualSec in 5 until r.turnSec) rotate(r.usualSec.toFloat() / r.turnSec * 360f) {
-                        drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
-                    }
+                    drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
                 }
                 if (handle > 0.01f) rotate(f * 360f) {
                     val h = Offset(center.x, center.y - radius)
                     val s = handle * (if (turning) 1.18f else 1f)
                     val hr = (stroke * 1.05f).coerceAtLeast(14.dp.toPx()) * s
+                    // Edged, so it still stands out from a gold lap.
+                    drawCircle(c.surface, hr + 2.5.dp.toPx() * handle, h)
                     drawCircle(c.gold(family), hr, h)
                     listOf(-1f, 1f).forEach { k ->
                         val x = h.x + k * hr * 0.22f
@@ -241,6 +275,9 @@ fun TimerRing(
         }
     }
 }
+
+/** The colour of a second lap: gold, unless the accent has been set to something too close to it. */
+private fun ExColors.lap(family: ThemeFamily): Color = gold(family).takeIf { ThemeColors.different(it, accent) } ?: text
 
 /**
  * Chases [target] on a spring, keeping its speed when the target moves, so a timer that changes every

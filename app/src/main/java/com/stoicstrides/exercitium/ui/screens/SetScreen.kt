@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.stoicstrides.exercitium.data.db.ExerciseSetRow
 import com.stoicstrides.exercitium.data.db.ExerciseStatus
 import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.data.db.WeightPicker
@@ -80,6 +79,7 @@ import com.stoicstrides.exercitium.domain.FocusStep
 import com.stoicstrides.exercitium.domain.PbKind
 import com.stoicstrides.exercitium.domain.PersonalBest
 import com.stoicstrides.exercitium.domain.RungLogic
+import com.stoicstrides.exercitium.domain.Rungs
 import com.stoicstrides.exercitium.domain.SetField
 import com.stoicstrides.exercitium.domain.SetInfo
 import com.stoicstrides.exercitium.domain.WorkoutLogic
@@ -156,7 +156,17 @@ internal fun SetPage(
     val reduced = Ex.reducedMotion
     val ownSets = ui.setsFor(info.row.entry.id)
     val done = ownSets.filter { it.isDone }
-    val previous = done.lastOrNull() ?: lastTime[exerciseId].orEmpty().lastOrNull()
+    // Before the first set, the one to compare with is last time's first.
+    val previous = done.lastOrNull() ?: lastTime[exerciseId].orEmpty().firstOrNull()
+    // Weights typed for this exercise stay on the stack while you're here; ones you log stay until you remove them.
+    val typed = remember(exerciseId) { mutableStateListOf<Double>() }
+    val storedKg = set.weightKg ?: 0.0
+    LaunchedEffect(set.id, storedKg) { if (storedKg > 0 && typed.none { abs(it - storedKg) < 0.001 }) typed += storedKg }
+    val picker = info.row.exercisePicker ?: settings.weightPicker
+    val history = histories[exerciseId].orEmpty()
+    val rungs = remember(picker, settings.weightStepsKg, settings.removedWeights, settings.gymWeightUnit, history, typed.toList(), storedKg) {
+        RungLogic.forPicker(picker, settings.weightStepsKg, settings.gymWeightUnit, history, (typed + storedKg).distinct()) { settings.weightRemovedAt(exerciseId, it) }
+    }
     var sheet by remember { mutableStateOf<OptionsSheet?>(null) }
     var startedTap by remember { mutableLongStateOf(0L) }
 
@@ -243,8 +253,8 @@ internal fun SetPage(
                 when (which) {
                     TopCard.WEIGHT -> WeightCard(
                         info = info,
-                        picker = info.row.exercisePicker ?: settings.weightPicker,
-                        history = histories[exerciseId].orEmpty(),
+                        picker = picker,
+                        rungs = rungs,
                         lastText = if (done.isNotEmpty()) "Last set" else "Last time",
                         lastKg = previous?.weightKg,
                         settings = settings,
@@ -266,7 +276,6 @@ internal fun SetPage(
 
             // ---- The ring
             val small by animateFloatAsState(if (mode == SetMode.ASK) 0.8f else 1f, if (reduced) snap() else feel.settle(), label = "ringSize")
-            val turn = maxOf(180, ((rest?.totalMs ?: 0L) + 59_999) / 60_000 * 60).toInt()
             TimerRing(
                 modifier = Modifier
                     .then(if (short) Modifier.height(250.dp) else Modifier.weight(1f))
@@ -309,8 +318,7 @@ internal fun SetPage(
                 rest = rest?.let { r ->
                     RingRest(
                         leftSec = { TimerMath.remainingMs(r, now.value) / 1000f },
-                        turnSec = turn,
-                        usualSec = settings.restSeconds,
+                        turnSec = settings.restSeconds.coerceAtLeast(5),
                         onSet = vm.timers::setRemaining,
                     )
                 },
@@ -398,6 +406,25 @@ internal fun SetPage(
             settings = settings,
             canSwap = done.isEmpty(),
             hasPrevious = done.isNotEmpty(),
+            // Not while a set is being lifted or saved with it.
+            added = if (type == ExerciseType.WEIGHT_REPS && (mode == SetMode.READY || mode == SetMode.REST)) rungs.own.sorted() else emptyList(),
+            onRemoveWeight = { kg ->
+                sheet = null
+                Buzz.firm()
+                val before = settings.weightRemovedAt(exerciseId, kg)
+                val was = typed.toList()
+                // Sets still to do with it move to the nearest weight that's left.
+                val left = Rungs(rungs.all - kg)
+                val moved = ownSets.filter { s -> !s.isDone && s.weightKg?.let { abs(it - kg) < 0.005 } == true }
+                typed.removeAll { abs(it - kg) < 0.005 }
+                onChangeSettings { it.withWeightRemoved(exerciseId, kg, System.currentTimeMillis()) }
+                moved.forEach { vm.setValue(it.id, SetField.WEIGHT, left.all[left.indexOf(kg)]) }
+                snacks.show("${Units.formatGymWeight(kg, settings.gymWeightUnit)} removed", "Undo") {
+                    onChangeSettings { it.withWeightRemoved(exerciseId, kg, before) }
+                    was.forEach { w -> if (w !in typed) typed += w }
+                    moved.forEach { vm.setValue(it.id, SetField.WEIGHT, kg) }
+                }
+            },
             onPicker = { vm.setWeightPicker(exerciseId, it) },
             onEffects = { sheet = OptionsSheet.EFFECTS },
             onAction = {
@@ -450,7 +477,7 @@ private fun SetHeader(info: SetInfo, open: List<WorkoutExerciseRow>, here: Int, 
     }
 }
 
-/** Small reminders while doing an exercise: the best set ever and the set just done (or last time's). */
+/** Small reminders while doing an exercise: the best set ever and the set just done (or last time's first). */
 @Composable
 private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<PersonalBest>, lastTime: List<WorkoutSet>, settings: AppSettings) {
     val c = Ex.colors
@@ -460,7 +487,7 @@ private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<Per
         val day = LocalDate.ofEpochDay(it.epochDay)
         if (day == LocalDate.now()) "today" else day.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
     }
-    val previous = previousHere ?: lastTime.lastOrNull()
+    val previous = previousHere ?: lastTime.firstOrNull()
     if (bestPb == null && previous == null) return
     Row(
         Modifier
@@ -479,7 +506,7 @@ private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<Per
         }
         if (previous != null) {
             Column(Modifier.weight(1f)) {
-                MutedText(if (previousHere != null) "Previous set" else "Last time")
+                MutedText(if (previousHere != null) "Previous set" else "First set last time")
                 Text(text(previous), style = Ex.type.bodySmall, color = c.text)
             }
         }
@@ -492,7 +519,7 @@ private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<Per
 private fun WeightCard(
     info: SetInfo,
     picker: WeightPicker,
-    history: List<ExerciseSetRow>,
+    rungs: Rungs,
     lastText: String,
     lastKg: Double?,
     settings: AppSettings,
@@ -511,12 +538,6 @@ private fun WeightCard(
             delay(140)
             kg = stored
         }
-    }
-    // Weights typed for this exercise stay on the stack while you're here; ones you log stay for good.
-    val typed = remember(info.row.entry.exerciseId) { mutableStateListOf<Double>() }
-    LaunchedEffect(stored) { if (stored > 0 && typed.none { abs(it - stored) < 0.001 }) typed += stored }
-    val rungs = remember(picker, settings.weightStepsKg, unit, history, typed.toList(), stored) {
-        RungLogic.forPicker(picker, settings.weightStepsKg, unit, history, (typed + stored).distinct())
     }
     val index = rungs.indexOf(kg)
     val lastIndex = lastKg?.let { l -> rungs.all.indexOfFirst { abs(it - l) < 0.005 }.takeIf { it >= 0 } }

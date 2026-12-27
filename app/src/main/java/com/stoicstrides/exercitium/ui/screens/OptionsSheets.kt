@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -33,12 +37,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.data.db.WeightPicker
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.data.settings.VibrationLevel
 import com.stoicstrides.exercitium.domain.SetInfo
+import com.stoicstrides.exercitium.domain.units.Units
+import com.stoicstrides.exercitium.ui.components.ButtonKind
+import com.stoicstrides.exercitium.ui.components.ExButton
 import com.stoicstrides.exercitium.ui.components.FieldLabel
 import com.stoicstrides.exercitium.ui.components.MutedText
 import com.stoicstrides.exercitium.ui.components.SegmentedChoice
@@ -74,12 +83,16 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 /** Everything about the exercise on screen: how its weight is chosen, and what else can be done with it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExerciseOptionsSheet(
     info: SetInfo,
     settings: AppSettings,
     canSwap: Boolean,
     hasPrevious: Boolean,
+    /** Weights that were typed in, which can be taken off again. */
+    added: List<Double>,
+    onRemoveWeight: (Double) -> Unit,
     onPicker: (WeightPicker) -> Unit,
     onEffects: () -> Unit,
     onAction: (MenuAction) -> Unit,
@@ -91,6 +104,15 @@ internal fun ExerciseOptionsSheet(
         if (info.row.exerciseType == ExerciseType.WEIGHT_REPS) {
             FieldLabel("Weight chooser")
             PickerChoice(info.row.exercisePicker ?: settings.weightPicker, onPicker)
+            if (added.isNotEmpty()) {
+                FieldLabel("Added weights: tap one to remove it")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    added.forEach { kg ->
+                        val name = Units.formatGymWeight(kg, settings.gymWeightUnit)
+                        ExButton(name, onClick = { onRemoveWeight(kg) }, icon = Icons.Filled.Close, kind = ButtonKind.Secondary, modifier = Modifier.semantics { contentDescription = "Remove $name" })
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
         }
         SheetRow("Choose another exercise") { onAction(MenuAction.ChooseAnother) }

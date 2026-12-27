@@ -66,6 +66,7 @@ class SettingsRepository(context: Context) {
         val restLight = booleanPreferencesKey("rest_light")
         val platesLift = booleanPreferencesKey("plates_lift")
         val vibration = stringPreferencesKey("vibration")
+        val removedWeights = stringPreferencesKey("removed_weights")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -116,6 +117,9 @@ class SettingsRepository(context: Context) {
             restLight = this[Keys.restLight],
             platesLift = this[Keys.platesLift],
             vibration = this[Keys.vibration]?.let { n -> VibrationLevel.entries.firstOrNull { it.name == n } },
+            removedWeights = this[Keys.removedWeights]?.let { json ->
+                runCatching { Json.decodeFromString(removedSerializer, json) }.getOrNull()
+            } ?: emptyMap(),
         )
     }
 
@@ -151,6 +155,7 @@ class SettingsRepository(context: Context) {
         put(Keys.restLight, s.restLight)
         put(Keys.platesLift, s.platesLift)
         put(Keys.vibration, s.vibration?.name)
+        this[Keys.removedWeights] = Json.encodeToString(removedSerializer, s.removedWeights)
     }
 }
 
@@ -159,6 +164,7 @@ private fun <T : Any> MutablePreferences.put(key: Preferences.Key<T>, value: T?)
 }
 
 private val overridesSerializer = MapSerializer(String.serializer(), String.serializer())
+private val removedSerializer = MapSerializer(String.serializer(), Long.serializer())
 
 private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
     this?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default
