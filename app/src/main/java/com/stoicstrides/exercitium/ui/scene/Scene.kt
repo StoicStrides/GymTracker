@@ -214,11 +214,13 @@ fun DrawScope.pearl(at: Offset, r: Float, alpha: Float = 1f) {
  * A bow, its knot at [at]. [s] is how far each loop reaches. [open] is how much of it is tied, from
  * loose ends to a full bow, and it breathes a little with [t].
  */
+internal var bowParts = 31
+
 fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alpha: Float = 1f, tails: Float = 1f) {
     if (alpha <= 0f) return
     val k = open.coerceIn(0f, 1.12f)
     fun side(x: Float, y: Float, dir: Int) = Offset(at.x + dir * x * s, at.y + y * s)
-    if (tails > 0f) for (dir in intArrayOf(-1, 1)) {
+    if (tails > 0f && bowParts and 1 != 0) for (dir in intArrayOf(-1, 1)) {
         val v = (0.45f + 0.55f * k) * tails
         val sway = sin(t * 1.5f + dir) * 0.05f
         val p = Path()
@@ -237,8 +239,7 @@ fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alp
         val br = sin(t * 1.3f + dir) * 0.02f * k
         fun q(x: Float, y: Float) = side(x, y, dir)
         fun Path.curve(a: Offset, b: Offset, e: Offset) = cubicTo(a.x, a.y, b.x, b.y, e.x, e.y)
-        // The inside of the loop, then the loop itself across the front.
-        drawPath(
+        if (bowParts and 2 != 0) drawPath(
             Path().apply {
                 moveTo(at.x, at.y)
                 curve(q(w * 0.4f, -h * 1.2f), q(w * 1.05f, -h * 1.15f + br), q(w, 0.02f + br))
@@ -247,7 +248,7 @@ fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alp
             },
             satin.under, alpha,
         )
-        drawPath(
+        if (bowParts and 4 != 0) drawPath(
             Path().apply {
                 moveTo(at.x, at.y)
                 curve(q(w * 0.4f, -h * 1.2f), q(w * 1.05f, -h * 1.15f + br), q(w, 0.02f + br))
@@ -256,7 +257,7 @@ fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alp
             },
             satin.across(q(0f, -h), q(w, h * 0.6f)), alpha,
         )
-        drawPath(
+        if (bowParts and 8 != 0) drawPath(
             Path().apply {
                 q(0.10f * k, -0.05f * k).let { moveTo(it.x, it.y) }
                 curve(q(w * 0.42f, -h * 0.95f), q(w * 0.9f, -h * 0.95f + br), q(w * 0.93f, -0.04f + br))
@@ -266,7 +267,7 @@ fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alp
     }
     val kw = 0.27f * s
     val kh = 0.29f * s
-    drawRoundRect(
+    if (bowParts and 16 != 0) drawRoundRect(
         satin.across(at - Offset(kw * 0.6f, kh * 0.4f), at + Offset(kw * 0.6f, kh * 0.6f)), Offset(at.x - kw / 2, at.y - kh / 2), Size(kw, kh),
         androidx.compose.ui.geometry.CornerRadius(kw * 0.36f), alpha,
     )
