@@ -7,7 +7,6 @@ exec(src.split("def killed_dark_doze")[0])
 
 OUT = "looks"
 os.makedirs(OUT, exist_ok=True)
-api = int(sh("getprop ro.build.version.sdk") or 0) if "device" in adb("devices") else 0
 
 def shot(name):
     png = f"{OUT}/{api}-{name}.png"
