@@ -76,7 +76,7 @@ fun ColoursScreen(settings: AppSettings, onChange: ((AppSettings) -> AppSettings
     Column(Modifier.fillMaxSize().screenBackground()) {
         TopBar(
             title = "Colours",
-            subtitle = (if (family == ThemeFamily.CANDY_PINK) "Candy pink" else "Dark academia") + if (dark) " · dark" else " · light",
+            subtitle = family.label + if (dark) " · dark" else " · light",
             onBack = onClose,
         )
         Column(

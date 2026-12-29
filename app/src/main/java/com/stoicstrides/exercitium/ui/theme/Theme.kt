@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.theme
 
+import com.stoicstrides.exercitium.ui.scene.LocalAlive
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -36,6 +37,18 @@ private fun shapesFor(family: ThemeFamily) = when (family) {
         pill = RoundedCornerShape(50),
         cardBorder = 2.5.dp,
     )
+    ThemeFamily.ABYSS -> ExShapes(
+        card = RoundedCornerShape(22.dp),
+        button = RoundedCornerShape(50),
+        pill = RoundedCornerShape(50),
+        cardBorder = 0.75.dp,
+    )
+    ThemeFamily.RIBBON -> ExShapes(
+        card = RoundedCornerShape(26.dp),
+        button = RoundedCornerShape(50),
+        pill = RoundedCornerShape(50),
+        cardBorder = 1.dp,
+    )
 }
 
 private val LocalExColors = staticCompositionLocalOf { Palettes.of(ThemeFamily.DARK_ACADEMIA, true) }
@@ -67,6 +80,8 @@ fun ExercitiumTheme(
     reducedMotion: Boolean,
     pattern: CandyPattern = CandyPattern.POLKA_DOTS,
     glass: Boolean = false,
+    /** Whether living things in a theme may move by themselves. */
+    alive: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val type = remember(family) { typeFor(family) }
@@ -105,8 +120,9 @@ fun ExercitiumTheme(
         LocalExShapes provides shapes,
         LocalThemeFamily provides family,
         LocalReducedMotion provides reducedMotion,
-        LocalFeel provides remember(family, glass) { Feel(candy = family == ThemeFamily.CANDY_PINK, glass = glass) },
+        LocalFeel provides remember(family, glass) { Feel(candy = family.soft, glass = glass) },
         LocalPattern provides pattern,
+        LocalAlive provides (alive && !reducedMotion),
     ) {
         MaterialTheme(
             colorScheme = scheme,

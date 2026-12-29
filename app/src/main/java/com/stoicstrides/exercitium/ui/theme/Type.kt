@@ -29,6 +29,22 @@ val Fredoka = FontFamily(
     Font(R.font.fredoka, FontWeight.Bold),
 )
 
+val Jost = FontFamily(
+    Font(R.font.jost, FontWeight.Light),
+    Font(R.font.jost, FontWeight.Normal),
+    Font(R.font.jost, FontWeight.Medium),
+    Font(R.font.jost, FontWeight.SemiBold),
+    Font(R.font.jost, FontWeight.Bold),
+)
+
+val Quicksand = FontFamily(
+    Font(R.font.quicksand, FontWeight.Light),
+    Font(R.font.quicksand, FontWeight.Normal),
+    Font(R.font.quicksand, FontWeight.Medium),
+    Font(R.font.quicksand, FontWeight.SemiBold),
+    Font(R.font.quicksand, FontWeight.Bold),
+)
+
 @Immutable
 data class ExType(
     val display: TextStyle,
@@ -61,6 +77,25 @@ fun typeFor(family: ThemeFamily): ExType = when (family) {
         label = TextStyle(fontFamily = Fredoka, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 0.02.em),
         number = TextStyle(fontFamily = Fredoka, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, fontFeatureSettings = NUMBER_FEATURES),
         family = Fredoka,
+    )
+    // Thin and quiet.
+    ThemeFamily.ABYSS -> ExType(
+        display = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Light, fontSize = 34.sp, lineHeight = 40.sp),
+        title = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Normal, fontSize = 21.sp, lineHeight = 26.sp),
+        body = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 23.sp),
+        bodySmall = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.sp),
+        label = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Normal, fontSize = 15.sp, letterSpacing = 0.04.em),
+        number = TextStyle(fontFamily = Jost, fontWeight = FontWeight.Light, fontSize = 42.sp, fontFeatureSettings = NUMBER_FEATURES),
+        family = Jost,
+    )
+    ThemeFamily.RIBBON -> ExType(
+        display = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.Medium, fontSize = 32.sp, lineHeight = 38.sp),
+        title = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 25.sp),
+        body = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 23.sp),
+        bodySmall = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp),
+        label = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.01.em),
+        number = TextStyle(fontFamily = Quicksand, fontWeight = FontWeight.Medium, fontSize = 38.sp, fontFeatureSettings = NUMBER_FEATURES),
+        family = Quicksand,
     )
 }
 

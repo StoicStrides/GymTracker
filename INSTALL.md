@@ -261,3 +261,12 @@ Make a backup first (Settings → Back up now). This version upgrades the databa
 - [ ] Start a plank, lock the phone, press Stop on the notification. The set is ticked with the time held.
 - [ ] Rest for two minutes with the edge light on. Does the phone get warm?
 - [ ] Photograph a real result sheet and check every value.
+
+## Themes and liquid glass checklist (0.10.0)
+
+1. Settings, Appearance: pick each of the four themes. The app icon changes to match.
+2. In Abyss and Ribbon, open a workout and slide the weight up and down. Do a set, then wind the rest round with a finger.
+3. Turn on Liquid glass. Tilt the phone: the light on the edges should move. Slide the weights, switch tabs and press the buttons.
+4. Leave a workout open with glass on for ten minutes. Note whether the phone gets warm or movement stutters.
+5. Turn off "All effects" (Settings, Effects and vibration). The jellyfish and ribbon should hold still.
+6. Turn Liquid glass off again: Dark academia and Candy pink should look as they did in 0.9.2.

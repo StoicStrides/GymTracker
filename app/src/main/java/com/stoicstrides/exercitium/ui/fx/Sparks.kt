@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.fx
 
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -12,8 +13,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Confetti: hearts and paper for Candy pink, gold leaf and stars for Dark academia. Positions are in dp. */
-class Sparks(private val candy: Boolean, private val colors: List<Color>, private val glass: Boolean = false) {
+/** Confetti: hearts and paper for Candy pink, gold leaf and stars for Dark academia, bubbles for Abyss, pearls for Ribbon. Positions are in dp. */
+class Sparks(private val family: ThemeFamily, private val colors: List<Color>, private val glass: Boolean = false) {
     private enum class Shape { DOT, STAR, LEAF, HEART, PAPER, DROP }
     private class Bit(
         var x: Float, var y: Float, var vx: Float, var vy: Float, val life: Float, val r: Float,
@@ -22,8 +23,10 @@ class Sparks(private val candy: Boolean, private val colors: List<Color>, privat
 
     private val bits = ArrayList<Bit>()
     private val rnd = Random(System.nanoTime())
+    private val candy = family.soft
+
     // In glass, most of it is drops of the same stuff, with a little of each theme's own among them.
-    private val shapes = if (glass) listOf(Shape.DROP, Shape.DROP, Shape.DROP, if (candy) Shape.HEART else Shape.STAR) else if (candy) listOf(Shape.HEART, Shape.PAPER, Shape.DOT, Shape.HEART, Shape.STAR) else listOf(Shape.STAR, Shape.LEAF, Shape.DOT, Shape.STAR)
+    private val shapes = if (family == ThemeFamily.ABYSS) listOf(Shape.DROP, Shape.DROP, Shape.DOT) else if (family == ThemeFamily.RIBBON) listOf(Shape.DROP, Shape.DROP, Shape.HEART, Shape.PAPER) else if (glass) listOf(Shape.DROP, Shape.DROP, Shape.DROP, if (candy) Shape.HEART else Shape.STAR) else if (candy) listOf(Shape.HEART, Shape.PAPER, Shape.DOT, Shape.HEART, Shape.STAR) else listOf(Shape.STAR, Shape.LEAF, Shape.DOT, Shape.STAR)
     val isEmpty: Boolean get() = bits.isEmpty()
 
     /** Throws [n] pieces out from a point, around [direction] (radians, 0 is right) and within [spread]. */
@@ -45,7 +48,7 @@ class Sparks(private val candy: Boolean, private val colors: List<Color>, privat
         )
     }
 
-    private fun add(x: Float, y: Float, vx: Float, vy: Float, life: Float, gravity: Float = if (candy) 760f else 520f) {
+    private fun add(x: Float, y: Float, vx: Float, vy: Float, life: Float, gravity: Float = if (family == ThemeFamily.ABYSS) 90f else if (candy) 760f else 520f) {
         bits += Bit(
             x, y, vx, vy, life, 6f + rnd.nextFloat() * 9f, colors[rnd.nextInt(colors.size)], shapes[rnd.nextInt(shapes.size)], gravity,
             rnd.nextFloat() * 360f, (rnd.nextFloat() - 0.5f) * 520f, rnd.nextFloat() * 6f,

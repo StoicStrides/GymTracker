@@ -6,6 +6,7 @@ import com.stoicstrides.exercitium.data.backup.DecodeResult
 import com.stoicstrides.exercitium.data.settings.AppSettings
 import com.stoicstrides.exercitium.data.settings.BackupReminder
 import com.stoicstrides.exercitium.data.settings.DarkModePref
+import com.stoicstrides.exercitium.data.settings.CelebrationStyle
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import com.stoicstrides.exercitium.data.settings.backupDue
 import com.stoicstrides.exercitium.domain.units.BodyWeightUnit
@@ -36,6 +37,22 @@ class BackupCodecTest {
         assertTrue(result is DecodeResult.Ok)
         assertEquals(sample.settings, (result as DecodeResult.Ok).backup.settings)
         assertEquals(sample.createdAtMillis, result.backup.createdAtMillis)
+    }
+
+    @Test
+    fun newThemesAndGlassRoundTrip() {
+        val s = AppSettings(themeFamily = ThemeFamily.ABYSS, glass = true).withPbStyle(CelebrationStyle.BUBBLES).withFinishStyle(CelebrationStyle.SURFACING)
+            .copy(themeFamily = ThemeFamily.RIBBON).withPbStyle(CelebrationStyle.CONFETTI)
+        assertEquals(s, (BackupCodec.decode(BackupCodec.encode(sample.copy(settings = s))) as DecodeResult.Ok).backup.settings)
+        // Each theme keeps its own.
+        assertEquals(CelebrationStyle.CONFETTI, s.pbStyle())
+        assertEquals(CelebrationStyle.BUBBLES, s.copy(themeFamily = ThemeFamily.ABYSS).pbStyle())
+        assertEquals(CelebrationStyle.STACK_DROP, s.copy(themeFamily = ThemeFamily.DARK_ACADEMIA).pbStyle())
+        // And each starts with ones it offers.
+        ThemeFamily.entries.forEach { f ->
+            val fresh = AppSettings(themeFamily = f)
+            assertTrue("$f", fresh.pbStyle().suits(f) && fresh.pbStyle().forRecord && fresh.finishStyle().suits(f) && fresh.finishStyle().forFinish)
+        }
     }
 
     @Test

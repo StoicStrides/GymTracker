@@ -6,7 +6,12 @@ import com.stoicstrides.exercitium.domain.units.DistanceUnit
 import com.stoicstrides.exercitium.domain.units.GymWeightUnit
 import kotlinx.serialization.Serializable
 
-enum class ThemeFamily { DARK_ACADEMIA, CANDY_PINK }
+enum class ThemeFamily(val label: String, /** Rounded, springy and gentle, with quieter effects to start with. */ val soft: Boolean) {
+    DARK_ACADEMIA("Dark academia", false),
+    CANDY_PINK("Candy pink", true),
+    ABYSS("Abyss", false),
+    RIBBON("Ribbon", true),
+}
 
 enum class DarkModePref { SYSTEM, LIGHT, DARK }
 
@@ -24,7 +29,14 @@ enum class CelebrationStyle(val label: String, val family: ThemeFamily?, val for
     HEART_BURST("Heart burst", ThemeFamily.CANDY_PINK),
     SPARKLES("Sparkles", ThemeFamily.CANDY_PINK),
     BUBBLES("Bubbles", ThemeFamily.CANDY_PINK),
-    OFF("Off", null),
+    SURFACING("Rising lights", ThemeFamily.ABYSS),
+    BIG_BOW("Big bow", ThemeFamily.RIBBON),
+    OFF("Off", null);
+
+    /** Whether it's offered in a theme. The newer themes borrow the ones that suit them. */
+    fun suits(theme: ThemeFamily): Boolean = family == null || family == theme ||
+        (theme == ThemeFamily.ABYSS && this == BUBBLES) ||
+        (theme == ThemeFamily.RIBBON && (this == CONFETTI || this == HEART_BURST || this == SPARKLES))
 }
 
 /** Candy pink's background print. */
@@ -85,13 +97,17 @@ data class AppSettings(
     val removedWeights: Map<String, Long> = emptyMap(),
     /** Every panel and button as liquid glass, in whichever theme is on. */
     val glass: Boolean = false,
+    val pbStyleAbyss: CelebrationStyle = CelebrationStyle.SURFACING,
+    val finishStyleAbyss: CelebrationStyle = CelebrationStyle.TOTAL_LIFTED,
+    val pbStyleRibbon: CelebrationStyle = CelebrationStyle.BIG_BOW,
+    val finishStyleRibbon: CelebrationStyle = CelebrationStyle.SPARKLES,
 ) {
     private fun weightKey(exerciseId: Long, kg: Double) = "$exerciseId:" + String.format(java.util.Locale.ROOT, "%.2f", kg)
     fun weightRemovedAt(exerciseId: Long, kg: Double): Long? = removedWeights[weightKey(exerciseId, kg)]
     fun withWeightRemoved(exerciseId: Long, kg: Double, at: Long?): AppSettings =
         copy(removedWeights = if (at == null) removedWeights - weightKey(exerciseId, kg) else removedWeights + (weightKey(exerciseId, kg) to at))
 
-    private val quiet: Boolean get() = themeFamily == ThemeFamily.CANDY_PINK
+    private val quiet: Boolean get() = themeFamily.soft
     val setFlareOn: Boolean get() = effects && (setFlare ?: !quiet)
     val restLightOn: Boolean get() = effects && (restLight ?: !quiet)
     val platesLiftOn: Boolean get() = effects && (platesLift ?: !quiet)
@@ -99,15 +115,35 @@ data class AppSettings(
 
 
     /** The celebration chosen for a personal best, even while effects are off. */
-    fun pbStyle(): CelebrationStyle = if (quiet) pbStyleCandy else pbStyleAcademia
-    fun finishStyle(): CelebrationStyle = if (quiet) finishStyleCandy else finishStyleAcademia
+    fun pbStyle(): CelebrationStyle = when (themeFamily) {
+        ThemeFamily.DARK_ACADEMIA -> pbStyleAcademia
+        ThemeFamily.CANDY_PINK -> pbStyleCandy
+        ThemeFamily.ABYSS -> pbStyleAbyss
+        ThemeFamily.RIBBON -> pbStyleRibbon
+    }
+    fun finishStyle(): CelebrationStyle = when (themeFamily) {
+        ThemeFamily.DARK_ACADEMIA -> finishStyleAcademia
+        ThemeFamily.CANDY_PINK -> finishStyleCandy
+        ThemeFamily.ABYSS -> finishStyleAbyss
+        ThemeFamily.RIBBON -> finishStyleRibbon
+    }
 
-    fun withPbStyle(s: CelebrationStyle): AppSettings = if (quiet) copy(pbStyleCandy = s) else copy(pbStyleAcademia = s)
-    fun withFinishStyle(s: CelebrationStyle): AppSettings = if (quiet) copy(finishStyleCandy = s) else copy(finishStyleAcademia = s)
+    fun withPbStyle(s: CelebrationStyle): AppSettings = when (themeFamily) {
+        ThemeFamily.DARK_ACADEMIA -> copy(pbStyleAcademia = s)
+        ThemeFamily.CANDY_PINK -> copy(pbStyleCandy = s)
+        ThemeFamily.ABYSS -> copy(pbStyleAbyss = s)
+        ThemeFamily.RIBBON -> copy(pbStyleRibbon = s)
+    }
+    fun withFinishStyle(s: CelebrationStyle): AppSettings = when (themeFamily) {
+        ThemeFamily.DARK_ACADEMIA -> copy(finishStyleAcademia = s)
+        ThemeFamily.CANDY_PINK -> copy(finishStyleCandy = s)
+        ThemeFamily.ABYSS -> copy(finishStyleAbyss = s)
+        ThemeFamily.RIBBON -> copy(finishStyleRibbon = s)
+    }
 
-    /** What a celebration goes back to when it's switched on again. */
-    fun usualPbStyle(): CelebrationStyle = if (quiet) CelebrationStyle.CONFETTI else CelebrationStyle.STACK_DROP
-    fun usualFinishStyle(): CelebrationStyle = if (quiet) CelebrationStyle.HEART_BURST else CelebrationStyle.TOTAL_LIFTED
+    /** What a celebration goes back to when it's switched on again: the one each theme starts with. */
+    fun usualPbStyle(): CelebrationStyle = AppSettings(themeFamily = themeFamily).pbStyle()
+    fun usualFinishStyle(): CelebrationStyle = AppSettings(themeFamily = themeFamily).finishStyle()
 
     /** What actually plays: [CelebrationStyle.OFF] shows a short message instead. */
     fun pbStyleNow(): CelebrationStyle = if (effects) pbStyle() else CelebrationStyle.OFF

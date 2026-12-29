@@ -94,6 +94,72 @@ object Palettes {
         isDark = true,
     )
 
+    // Abyss: black water lit by one living thing. Its light mode is the shallows.
+    private val abyssDark = ExColors(
+        background = Color(0xFF00060A),
+        surface = Color(0xFF07181D),
+        surfaceRaised = Color(0xFF0E262D),
+        outline = Color(0xFF24505A),
+        text = Color(0xFFE6F6F8),
+        textMuted = Color(0xFF8FB4BB),
+        accent = Color(0xFF8FE6EE),
+        onAccent = Color(0xFF04181C),
+        accentSoft = Color(0xFF123B44),
+        selection = Color(0xFF8FE6EE),
+        onSelection = Color(0xFF04181C),
+        danger = Color(0xFFFF9C8A),
+        isDark = true,
+    )
+
+    private val abyssLight = ExColors(
+        background = Color(0xFFDDF0F2),
+        surface = Color(0xFFF0FAFB),
+        surfaceRaised = Color(0xFFFAFEFE),
+        outline = Color(0xFFA3CBD1),
+        text = Color(0xFF0B2E36),
+        textMuted = Color(0xFF3D646B),
+        accent = Color(0xFF0A6878),
+        onAccent = Color(0xFFFFFFFF),
+        accentSoft = Color(0xFFBFE3E8),
+        selection = Color(0xFF0A6878),
+        onSelection = Color(0xFFFFFFFF),
+        danger = Color(0xFFB0382A),
+        isDark = false,
+    )
+
+    // Ribbon: blush satin and pearls. Its dark mode is the inside of a jewellery box.
+    private val ribbonLight = ExColors(
+        background = Color(0xFFFCEBF0),
+        surface = Color(0xFFFFF8FA),
+        surfaceRaised = Color(0xFFFFFDFE),
+        outline = Color(0xFFEDBBCC),
+        text = Color(0xFF64283F),
+        textMuted = Color(0xFF874662),
+        accent = Color(0xFFA93C68),
+        onAccent = Color(0xFFFFFFFF),
+        accentSoft = Color(0xFFF8D3DF),
+        selection = Color(0xFFA93C68),
+        onSelection = Color(0xFFFFFFFF),
+        danger = Color(0xFFB93025),
+        isDark = false,
+    )
+
+    private val ribbonDark = ExColors(
+        background = Color(0xFF220E17),
+        surface = Color(0xFF331823),
+        surfaceRaised = Color(0xFF41202E),
+        outline = Color(0xFF7A4159),
+        text = Color(0xFFFCE6EE),
+        textMuted = Color(0xFFD9A3B8),
+        accent = Color(0xFFF7A8C4),
+        onAccent = Color(0xFF3A1020),
+        accentSoft = Color(0xFF5C2A40),
+        selection = Color(0xFFF7A8C4),
+        onSelection = Color(0xFF3A1020),
+        danger = Color(0xFFFF9A8F),
+        isDark = true,
+    )
+
     /** "#A88BFF" or "a88bff" to a colour; null if it isn't six hex digits. */
     fun parseHex(text: String?): Color? {
         val t = text?.trim()?.removePrefix("#") ?: return null
@@ -110,7 +176,7 @@ object Palettes {
     fun withAccent(base: ExColors, family: ThemeFamily, accent: Color): ExColors {
         val onAccent = if (accent.luminance() > 0.45f) Color(0xFF1B1030) else Color.White
         val soft = lerp(base.background, accent, if (base.isDark) 0.28f else 0.2f)
-        return if (family == ThemeFamily.DARK_ACADEMIA) {
+        return if (family != ThemeFamily.CANDY_PINK) {
             base.copy(accent = accent, onAccent = onAccent, accentSoft = soft, selection = accent, onSelection = onAccent)
         } else {
             base.copy(accent = accent, onAccent = onAccent, accentSoft = soft)
@@ -120,9 +186,16 @@ object Palettes {
     fun of(family: ThemeFamily, dark: Boolean): ExColors = when (family) {
         ThemeFamily.DARK_ACADEMIA -> if (dark) academiaDark else academiaLight
         ThemeFamily.CANDY_PINK -> if (dark) candyDark else candyLight
+        ThemeFamily.ABYSS -> if (dark) abyssDark else abyssLight
+        ThemeFamily.RIBBON -> if (dark) ribbonDark else ribbonLight
     }
 }
 
-/** The brass pin and gold plates: Candy pink uses its own sunny yellow. */
-fun ExColors.gold(family: ThemeFamily): Color = if (family == ThemeFamily.CANDY_PINK) selection else Color(0xFFD4AF37)
+/** The colour for what's special: the pin, a best, a weight you added. */
+fun ExColors.gold(family: ThemeFamily): Color = when (family) {
+    ThemeFamily.DARK_ACADEMIA -> Color(0xFFD4AF37)
+    ThemeFamily.CANDY_PINK -> selection
+    ThemeFamily.ABYSS -> if (isDark) Color(0xFFE2BE78) else Color(0xFFC9983F)
+    ThemeFamily.RIBBON -> Color(0xFFE3B25C)
+}
 fun ExColors.onGold(family: ThemeFamily): Color = if (family == ThemeFamily.CANDY_PINK) onSelection else Color(0xFF1B1030)

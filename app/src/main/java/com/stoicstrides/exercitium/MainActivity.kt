@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     reducedMotion = reducedMotion,
                     pattern = settings.candyPattern,
                     glass = glassy,
+                    alive = settings.effects,
                 ) {
                     // During a workout (if allowed in Settings) the app can show over the lock screen,
                     // and then shows only that workout.

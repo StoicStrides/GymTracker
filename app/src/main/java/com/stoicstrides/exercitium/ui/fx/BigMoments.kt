@@ -80,7 +80,7 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
     val c = Ex.colors
     val room = LocalGlass.current
     val family = Ex.family
-    val candy = family == ThemeFamily.CANDY_PINK
+    val candy = family.soft
     val view = LocalView.current
     val glow = remember(view) { Glow.create(view) }
     val measurer = rememberTextMeasurer()
@@ -92,8 +92,8 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
     val gold = c.gold(family)
     val lights = c.showGlow(family)
     val shades = if (candy) listOf(0.45f, 0.65f, 0.32f).map { lerp(c.accent, Color.White, it) } else listOf(c.accentSoft, lerp(c.accentSoft, Color.Black, 0.14f), lerp(c.accentSoft, Color.White, 0.06f))
-    val plateText = if (candy) c.onSelection else c.text
-    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, Color(0xFFEADBC0)), room != null) }
+    val plateText = if (family == ThemeFamily.CANDY_PINK) c.onSelection else if (candy) Color(0xFF4A1A2E) else c.text
+    val sparks = remember { Sparks(family, if (family == ThemeFamily.ABYSS) listOf(Color.White, c.accent, lerp(c.accent, Color.White, 0.5f), gold) else if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, Color(0xFFEADBC0)), room != null) }
 
     BoxWithConstraints(
         Modifier
@@ -255,13 +255,13 @@ fun TotalLifted(total: WorkoutTotal, onDone: () -> Unit) {
     val c = Ex.colors
     val room = LocalGlass.current
     val family = Ex.family
-    val candy = family == ThemeFamily.CANDY_PINK
+    val candy = family.soft
     val view = LocalView.current
     val glow = remember(view) { Glow.create(view) }
     val done by rememberUpdatedState(onDone)
     val lights = c.pageGlow(family)
     val gold = c.gold(family)
-    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, c.text), room != null) }
+    val sparks = remember { Sparks(family, if (family == ThemeFamily.ABYSS) listOf(Color.White, c.accent, lerp(c.accent, Color.White, 0.5f), gold) else if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, c.text), room != null) }
     val hit = 2.8f
     val end = hit + 3.4f
     // The moments the count moves on: slow, then quicker and quicker.

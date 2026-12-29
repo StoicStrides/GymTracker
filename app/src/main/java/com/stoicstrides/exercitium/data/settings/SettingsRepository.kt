@@ -68,6 +68,10 @@ class SettingsRepository(context: Context) {
         val vibration = stringPreferencesKey("vibration")
         val removedWeights = stringPreferencesKey("removed_weights")
         val glass = booleanPreferencesKey("glass")
+        val pbAbyss = stringPreferencesKey("pb_style_abyss")
+        val finishAbyss = stringPreferencesKey("finish_style_abyss")
+        val pbRibbon = stringPreferencesKey("pb_style_ribbon")
+        val finishRibbon = stringPreferencesKey("finish_style_ribbon")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -122,6 +126,10 @@ class SettingsRepository(context: Context) {
                 runCatching { Json.decodeFromString(removedSerializer, json) }.getOrNull()
             } ?: emptyMap(),
             glass = this[Keys.glass] ?: d.glass,
+            pbStyleAbyss = this[Keys.pbAbyss].toEnum(d.pbStyleAbyss),
+            finishStyleAbyss = this[Keys.finishAbyss].toEnum(d.finishStyleAbyss),
+            pbStyleRibbon = this[Keys.pbRibbon].toEnum(d.pbStyleRibbon),
+            finishStyleRibbon = this[Keys.finishRibbon].toEnum(d.finishStyleRibbon),
         )
     }
 
@@ -158,6 +166,10 @@ class SettingsRepository(context: Context) {
         put(Keys.platesLift, s.platesLift)
         put(Keys.vibration, s.vibration?.name)
         this[Keys.glass] = s.glass
+        this[Keys.pbAbyss] = s.pbStyleAbyss.name
+        this[Keys.finishAbyss] = s.finishStyleAbyss.name
+        this[Keys.pbRibbon] = s.pbStyleRibbon.name
+        this[Keys.finishRibbon] = s.finishStyleRibbon.name
         this[Keys.removedWeights] = Json.encodeToString(removedSerializer, s.removedWeights)
     }
 }

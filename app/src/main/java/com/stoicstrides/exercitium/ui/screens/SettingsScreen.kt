@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import com.stoicstrides.exercitium.ui.theme.Buzz
@@ -77,17 +78,7 @@ fun SettingsScreen(
 
         ExCard(title = "Appearance") {
             FieldLabel("Theme")
-            SegmentedChoice(
-                options = ThemeFamily.entries,
-                current = settings.themeFamily,
-                label = {
-                    when (it) {
-                        ThemeFamily.DARK_ACADEMIA -> "Dark academia"
-                        ThemeFamily.CANDY_PINK -> "Candy pink"
-                    }
-                },
-                onSelect = { v -> onChange { it.copy(themeFamily = v) } },
-            )
+            ThemeGrid(settings) { v -> onChange { it.copy(themeFamily = v) } }
             GlassRow(settings.glass) { v -> onChange { it.copy(glass = v) } }
             FieldLabel("Mode")
             SegmentedChoice(
@@ -199,7 +190,7 @@ fun SettingsScreen(
         ExCard(title = "About") {
             Text("Exercitium ${BuildConfig.VERSION_NAME}", style = Ex.type.body, color = Ex.colors.text)
             MutedText("Works fully offline. The app has no internet permission, no accounts and no analytics.")
-            MutedText("Fonts: EB Garamond and Fredoka, both under the SIL Open Font Licence.")
+            MutedText("Fonts: EB Garamond, Fredoka, Jost and Quicksand, all under the SIL Open Font Licence.")
         }
     }
 }
@@ -347,6 +338,41 @@ private fun PatternGrid(current: CandyPattern, onPick: (CandyPattern) -> Unit) {
     }
 }
 
+/** Each theme shown in its own colours and lettering. */
+@Composable
+private fun ThemeGrid(settings: AppSettings, onPick: (ThemeFamily) -> Unit) {
+    val dark = Ex.colors.isDark
+    androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemeFamily.entries.chunked(2).forEach { pair ->
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { f ->
+                    val t = remember(settings.colorOverrides, settings.accentHex, dark, f) { com.stoicstrides.exercitium.ui.theme.ThemeColors.resolve(settings.copy(themeFamily = f), dark) }
+                    val on = f == settings.themeFamily
+                    val shape = RoundedCornerShape(16.dp)
+                    androidx.compose.foundation.layout.Row(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 60.dp)
+                            .clip(shape)
+                            .background(t.background)
+                            .border(if (on) 2.5.dp else 1.dp, if (on) Ex.colors.accent else t.outline, shape)
+                            .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                                com.stoicstrides.exercitium.ui.theme.Buzz.firm()
+                                onPick(f)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(16.dp).background(t.accent, androidx.compose.foundation.shape.CircleShape))
+                        Text(f.label, style = remember(f) { com.stoicstrides.exercitium.ui.theme.typeFor(f) }.label, color = t.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WeightStepsField(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val current = settings.weightStepsKg.joinToString(", ") { Units.formatNumber(it, 2) }
@@ -383,7 +409,7 @@ private fun WeightStepsField(settings: AppSettings, onChange: ((AppSettings) -> 
 private fun CelebrationsCard(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val context = LocalContext.current
     val bus = (context.applicationContext as ExercitiumApp).container.timers.celebrations
-    val styles = com.stoicstrides.exercitium.data.settings.CelebrationStyle.entries.filter { it.family == null || it.family == settings.themeFamily }
+    val styles = com.stoicstrides.exercitium.data.settings.CelebrationStyle.entries.filter { it.suits(settings.themeFamily) }
     ExCard(title = "Celebrations") {
         MutedText(if (settings.effects) "Each theme keeps its own choices. Off shows a short message instead." else "All effects are off, so a short message shows instead.")
         FieldLabel("New personal best")

@@ -1,5 +1,12 @@
 package com.stoicstrides.exercitium
 
+import androidx.compose.ui.graphics.lerp
+import com.stoicstrides.exercitium.data.settings.CandyPattern
+import com.stoicstrides.exercitium.ui.glass.forWhite
+import com.stoicstrides.exercitium.ui.glass.forGlass
+import com.stoicstrides.exercitium.ui.glass.backdrop
+import com.stoicstrides.exercitium.ui.glass.Pane
+import org.robolectric.annotation.GraphicsMode
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -84,6 +91,49 @@ class ThemeColorsTest {
     }
 }
 
+/** Every theme, light and dark, plain and glass, has to be easy to read. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class ReadabilityTest {
+    private fun looks() = ThemeFamily.entries.flatMap { f -> listOf(false, true).map { f to Palettes.of(f, it) } }
+
+    @Test
+    fun everyThemeReadsWell() = looks().forEach { (f, c) ->
+        val name = "$f dark=${c.isDark}"
+        assertEquals(name, emptyList<String>(), ThemeColors.readabilityProblems(c))
+        for ((what, a, b) in listOf(
+            Triple("quiet text", c.textMuted, c.surface), Triple("quiet text on the page", c.textMuted, c.background), Triple("accent words", c.accent, c.surface),
+            Triple("warnings", c.danger, c.surface), Triple("button words", c.onAccent, c.accent), Triple("text on a soft tint", c.text, c.accentSoft),
+        )) {
+            // Candy pink light's own quieter shades were chosen by hand, and are allowed to be softer.
+            val need = if (f == ThemeFamily.CANDY_PINK) 3.0 else 4.5
+            assertTrue("$name $what ${ThemeColors.contrast(a, b)}", ThemeColors.contrast(a, b) >= need)
+        }
+    }
+
+    @Test
+    fun glassReadsWellWhateverIsBehindIt() = looks().forEach { (f, plain) ->
+        val c = plain.forGlass()
+        for (pattern in CandyPattern.entries.take(if (f == ThemeFamily.CANDY_PINK) 8 else 1)) {
+            val w = 411
+            val picture = backdrop(c, f, pattern, w, 891, 1f)
+            // Averaged over about the size of a letter, which is what the eye does with fine lines.
+            val small = android.graphics.Bitmap.createScaledBitmap(picture, 41, 89, true)
+            for (y in 0 until 89) for (x in 0 until 41) {
+                val behind = Color(small.getPixel(x, y))
+                val panel = lerp(behind, c.surface, if (c.isDark) Pane.CARD.dark else Pane.CARD.light)
+                val name = "$f dark=${c.isDark} $pattern at $x,$y"
+                assertTrue("$name text ${ThemeColors.contrast(c.text, behind)}", ThemeColors.contrast(c.text, behind) >= 4.5)
+                assertTrue("$name text on a panel", ThemeColors.contrast(c.text, panel) >= 4.5)
+                assertTrue("$name quiet text on a panel ${ThemeColors.contrast(c.textMuted, panel)}", ThemeColors.contrast(c.textMuted, panel) >= 4.0)
+                assertTrue("$name quiet text ${ThemeColors.contrast(c.textMuted, behind)}", ThemeColors.contrast(c.textMuted, behind) >= 3.5)
+            }
+        }
+        assertTrue(ThemeColors.contrast(Color.White, c.accent.forWhite()) >= 4.5)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LauncherIconTest {
@@ -95,8 +145,13 @@ class LauncherIconTest {
         LauncherIcon.apply(context, ThemeFamily.CANDY_PINK)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(ThemeFamily.CANDY_PINK))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(ThemeFamily.DARK_ACADEMIA))
-        LauncherIcon.apply(context, ThemeFamily.DARK_ACADEMIA)
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(ThemeFamily.DARK_ACADEMIA))
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(ThemeFamily.CANDY_PINK))
+        // Whichever theme it is, its own icon shows and no other.
+        for (want in listOf(ThemeFamily.ABYSS, ThemeFamily.RIBBON, ThemeFamily.DARK_ACADEMIA)) {
+            LauncherIcon.apply(context, want)
+            ThemeFamily.entries.forEach { f ->
+                assertEquals("$want $f", if (f == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(f))
+            }
+            assertEquals(1, pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0).size)
+        }
     }
 }

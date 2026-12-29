@@ -66,6 +66,34 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".LauncherAbyss"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_abyss"
+            android:roundIcon="@mipmap/ic_launcher_abyss"
+            android:label="Exercitium"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherRibbon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ribbon"
+            android:roundIcon="@mipmap/ic_launcher_ribbon"
+            android:label="Exercitium"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Lets the camera app write a result-sheet photo into the app's cache. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -149,6 +149,55 @@ fun backdrop(c: ExColors, family: ThemeFamily, pattern: CandyPattern, w: Int, h:
         paint.shader = null
         return bmp
     }
+    if (family == ThemeFamily.ABYSS) {
+        val sea = if (c.isDark) Color(0xFF2B8FA6) else Color(0xFF63C4D2)
+        light(0.5f, -0.06f, 0.62f, sea, if (c.isDark) 0.62f else 0.60f)
+        light(0.95f, 0.46f, 0.36f, lerp(sea, Color(0xFF2E5FB8), 0.4f), if (c.isDark) 0.40f else 0.24f)
+        light(0.05f, 0.84f, 0.40f, sea, if (c.isDark) 0.34f else 0.30f)
+        // Shafts of light coming down, and what drifts through them.
+        val shaft = android.graphics.Path()
+        for ((x, wide) in listOf(0.10f to 0.05f, 0.34f to 0.09f, 0.66f to 0.06f, 0.86f to 0.10f)) {
+            shaft.reset()
+            shaft.moveTo(x * w, 0f)
+            shaft.lineTo((x + wide) * w, 0f)
+            shaft.lineTo((x + wide * 2.6f - 0.12f) * w, h * 0.8f)
+            shaft.lineTo((x - wide * 0.8f - 0.12f) * w, h * 0.8f)
+            shaft.close()
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.8f, Color.White.copy(alpha = if (c.isDark) 0.10f else 0.34f).toArgb(), Color.White.copy(alpha = 0f).toArgb(), Shader.TileMode.CLAMP)
+            canvas.drawPath(shaft, paint)
+        }
+        paint.shader = null
+        val rnd = kotlin.random.Random(11)
+        repeat(70) {
+            paint.color = Color.White.copy(alpha = (if (c.isDark) 0.08f else 0.3f) + rnd.nextFloat() * 0.22f).toArgb()
+            canvas.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h, density * (0.5f + rnd.nextFloat() * 1.3f), paint)
+        }
+        return bmp
+    }
+    if (family == ThemeFamily.RIBBON) {
+        light(0f, 0.08f, 0.44f, c.accent, if (c.isDark) 0.34f else 0.22f)
+        light(1f, 0.36f, 0.42f, if (c.isDark) Color(0xFFB9688C) else Color.White, if (c.isDark) 0.32f else 0.75f)
+        light(0.1f, 0.80f, 0.42f, Color(0xFFFFB9A0), if (c.isDark) 0.16f else 0.42f)
+        light(1f, 0.98f, 0.36f, c.accent, if (c.isDark) 0.36f else 0.22f)
+        // Long bands of satin crossing behind everything.
+        val shine = if (c.isDark) 0.10f else 0.40f
+        for ((y, wide) in listOf(0.13f to 0.030f, 0.40f to 0.045f, 0.67f to 0.028f, 0.90f to 0.040f)) {
+            val band = android.graphics.Path().apply {
+                moveTo(-0.05f * w, y * h)
+                cubicTo(0.3f * w, (y - 0.09f) * h, 0.6f * w, (y + 0.10f) * h, 1.05f * w, (y - 0.02f) * h)
+                lineTo(1.05f * w, (y - 0.02f + wide) * h)
+                cubicTo(0.6f * w, (y + 0.10f + wide) * h, 0.3f * w, (y - 0.09f + wide) * h, -0.05f * w, (y + wide) * h)
+                close()
+            }
+            paint.shader = android.graphics.LinearGradient(
+                0f, (y - 0.05f) * h, 0f, (y + 0.07f + wide) * h,
+                intArrayOf(Color.White.copy(alpha = shine).toArgb(), lerp(c.accent, Color.White, 0.6f).copy(alpha = shine * 0.7f).toArgb(), Color.White.copy(alpha = shine * 0.8f).toArgb()), null, Shader.TileMode.CLAMP,
+            )
+            canvas.drawPath(band, paint)
+        }
+        paint.shader = null
+        return bmp
+    }
     val lamp = Color(0xFFB8701F)
     light(0.02f, 0.05f, 0.42f, lamp, if (c.isDark) 0.52f else 0.26f)
     light(1f, 0.34f, 0.38f, c.accent, if (c.isDark) 0.46f else 0.20f)

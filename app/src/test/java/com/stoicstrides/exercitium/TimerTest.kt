@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.data.settings.CelebrationStyle
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import android.app.AlarmManager
 import android.content.Context
 import androidx.room.Room

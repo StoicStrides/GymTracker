@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.ui.scene.gymDay
+import com.stoicstrides.exercitium.ui.scene.Satin
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -252,6 +256,9 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
     }
     val interaction = remember { MutableInteractionSource() }
     val press by rememberPressScale(interaction, 0.86f)
+    val family = Ex.family
+    val scene = family == ThemeFamily.ABYSS || family == ThemeFamily.RIBBON
+    val satin = remember(c) { if (family == ThemeFamily.RIBBON) Satin(c) else null }
     Box(
         Modifier
             .graphicsLayer {
@@ -263,7 +270,8 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
             .padding(3.dp)
             .fillMaxWidth()
             .aspectRatio(1f)
-            .plate(CircleShape, if (trained) c.accent else androidx.compose.ui.graphics.Color.Transparent, if (trained) Pane.ACCENT else Pane.RAISED)
+            .then(if (trained && scene) Modifier.drawBehind { gymDay(family, c, satin) } else Modifier)
+            .plate(CircleShape, if (trained && !scene) c.accent else androidx.compose.ui.graphics.Color.Transparent, if (trained) Pane.ACCENT else Pane.RAISED)
             .then(if (isToday && !trained) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), enabled = !future, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -272,6 +280,7 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
             "$day",
             style = Ex.type.bodySmall,
             color = when {
+                trained && scene -> c.text
                 trained -> c.onAccent
                 future -> c.outline
                 else -> c.text

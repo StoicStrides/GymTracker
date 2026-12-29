@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.scene.SceneOrnament
 import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.glass.Pane
 import com.stoicstrides.exercitium.ui.glass.LocalGlass
@@ -36,6 +37,7 @@ import com.stoicstrides.exercitium.ui.theme.Ex
 
 /**
  * A panel. Dark academia: a soft card with a fine inner rule, like a bookplate.
+ * Abyss and Ribbon: a plain one, with only a fine edge.
  * Candy pink: a cream panel with a thick pink edge, a chunky drop edge, and its title in a pill tab.
  */
 @Composable
@@ -47,6 +49,7 @@ fun ExCard(
     val c = Ex.colors
     val shape = Ex.shapes.card
     val glassy = LocalGlass.current != null
+    val bookplate = Ex.family == ThemeFamily.DARK_ACADEMIA
     if (Ex.family == ThemeFamily.CANDY_PINK) {
         Box(modifier.fillMaxWidth()) {
             Column(
@@ -84,7 +87,7 @@ fun ExCard(
                 .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
                 .drawWithContent {
                     drawContent()
-                    if (glassy) return@drawWithContent
+                    if (glassy || !bookplate) return@drawWithContent
                     val inset = 5.dp.toPx()
                     drawRoundRect(
                         c.outline.copy(alpha = 0.55f),
@@ -119,7 +122,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = M
             },
             color = c.text,
         )
-        if (!candy) Ornament()
+        if (Ex.family == ThemeFamily.DARK_ACADEMIA) Ornament() else if (!candy) SceneOrnament()
         if (subtitle != null) {
             Text(subtitle, style = Ex.type.body, color = c.textMuted)
         }

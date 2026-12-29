@@ -45,7 +45,7 @@ jobs:
   emulator:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir apks && cd apks
-          for v in 0.2.0 0.4.0 0.6.0 0.8.6 0.9.0; do gh release download "v$v" -R "$GITHUB_REPOSITORY" -p '*.apk'; done
+          for v in 0.2.0 0.4.0 0.6.0 0.8.6 0.9.0 0.9.2; do gh release download "v$v" -R "$GITHUB_REPOSITORY" -p '*.apk'; done
       - name: Start the emulator
         run: |
           export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
@@ -71,6 +71,16 @@ jobs:
           echo no | "$SDK/avdmanager" create avd -n t -d pixel_6 -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --force
           echo "disk.dataPartition.size=4G" >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 3 > /tmp/emu.log 2>&1 &
+      - name: Every theme, plain and glass
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 1700 python3 stress/looks.py new.apk || { echo "stopped early"; tail -5 /tmp/emu.log; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: looks-${{ matrix.api }}
+          path: looks
+          retention-days: 3
       - name: Attack
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"

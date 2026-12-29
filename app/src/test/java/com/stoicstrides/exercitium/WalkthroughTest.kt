@@ -427,6 +427,64 @@ open class WalkthroughTest {
     }
 
     @Test
+    fun abyssDark() = newTheme(ThemeFamily.ABYSS, DarkModePref.DARK)
+
+    @Test
+    fun abyssLight() = newTheme(ThemeFamily.ABYSS, DarkModePref.LIGHT)
+
+    @Test
+    fun ribbonLight() = newTheme(ThemeFamily.RIBBON, DarkModePref.LIGHT)
+
+    @Test
+    fun ribbonDark() = newTheme(ThemeFamily.RIBBON, DarkModePref.DARK)
+
+    /** A set from start to rest in one of the newer themes, sliding the weight, saving, and winding the rest. */
+    private fun newTheme(theme: ThemeFamily, mode: DarkModePref) = open(AppSettings(themeFamily = theme, darkMode = mode, countInSeconds = 0, weightPicker = WeightPicker.STACK)) { id ->
+        val name = "${theme.name}-${mode.name}-".lowercase()
+        picture(name + "today")
+        text("Resume").performClick()
+        run(900)
+        text("Chest press").performClick()
+        run(1500)
+        picture(name + "ready")
+        val first = runBlocking { gym.dao.workoutExercises(id).first().let { e -> gym.dao.setsFor(e.id) } }.first()
+        // Sliding down the chooser still picks a heavier weight.
+        described("Weight stack").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, height * 0.18f))
+            moveBy(Offset(0f, height * 0.12f))
+            up()
+        }
+        run(900)
+        val heavy = runBlocking { gym.dao.set(first.id) }!!.weightKg!!
+        assertTrue("it slides to a heavier weight: $heavy", heavy > first.weightKg!!)
+        picture(name + "heavier")
+        ring("START").performClick()
+        run(2600)
+        picture(name + "lifting")
+        ring("STOP").performClick()
+        run(900)
+        text("Save set").performClick()
+        run(150)
+        animate(500)
+        picture(name + "best")
+        animate(600)
+        picture(name + "best-later")
+        run(6500)
+        picture(name + "rest")
+        val left = TimerMath.remainingMs(app.container.timers.state.value.countdown!!, System.currentTimeMillis())
+        text("−15 s").performClick()
+        text("−15 s").performClick()
+        text("−15 s").performClick()
+        run(900)
+        assertTrue(TimerMath.remainingMs(app.container.timers.state.value.countdown!!, System.currentTimeMillis()) < left - 40_000)
+        picture(name + "rest-later")
+        text("Skip").performClick()
+        run(900)
+        ring("START")
+    }
+
+    @Test
     fun restOfTheApp() = open(AppSettings(themeFamily = ThemeFamily.CANDY_PINK, darkMode = DarkModePref.DARK)) { _ ->
         text("Routines").performClick()
         run(1200)

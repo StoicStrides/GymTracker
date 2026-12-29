@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
+import com.stoicstrides.exercitium.ui.scene.snow
+import com.stoicstrides.exercitium.ui.scene.rememberSway
 import com.stoicstrides.exercitium.ui.glass.fade
 import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.foundation.rememberScrollState
@@ -231,6 +237,20 @@ internal fun SetPage(
             .then(swipe.gesture)
             .graphicsLayer { translationX = swipe.offset.value },
     ) {
+        // In Abyss, the whole page goes down with the weight.
+        if (Ex.family == ThemeFamily.ABYSS) {
+            val spot = rungs.all.indexOfLast { it <= storedKg + 0.001 }.coerceAtLeast(0) / (rungs.all.size - 1).coerceAtLeast(1).toFloat()
+            val depth by animateFloatAsState(if (rungs.all.isEmpty()) 0f else spot, if (reduced) snap() else tween(900), label = "depth")
+            val sway = rememberSway()
+            val c = Ex.colors
+            val glassy = LocalGlass.current != null
+            Canvas(Modifier.fillMaxSize()) {
+                if (!glassy) (if (c.isDark) Color.Black.copy(alpha = 0.6f * depth) else c.accent.copy(alpha = 0.13f * depth)).let { dim ->
+                    drawRect(Brush.verticalGradient(0f to dim.copy(alpha = 0f), 0.4f to dim, 1f to dim))
+                }
+                snow(c, sway.floatValue, 40, sink = depth)
+            }
+        }
         val cardHeight = (maxHeight * 0.36f).coerceIn(188.dp, 262.dp)
         // In a short window (two apps on screen, or a phone on its side) the page scrolls instead of squashing.
         val short = maxHeight < 500.dp

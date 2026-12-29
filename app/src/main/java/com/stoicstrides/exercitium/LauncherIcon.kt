@@ -11,6 +11,8 @@ object LauncherIcon {
     fun aliasFor(family: ThemeFamily): String = when (family) {
         ThemeFamily.DARK_ACADEMIA -> "com.stoicstrides.exercitium.LauncherAcademia"
         ThemeFamily.CANDY_PINK -> "com.stoicstrides.exercitium.LauncherCandy"
+        ThemeFamily.ABYSS -> "com.stoicstrides.exercitium.LauncherAbyss"
+        ThemeFamily.RIBBON -> "com.stoicstrides.exercitium.LauncherRibbon"
     }
 
     fun apply(context: Context, family: ThemeFamily) {

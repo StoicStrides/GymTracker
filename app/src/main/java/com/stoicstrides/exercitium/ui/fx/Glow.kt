@@ -113,14 +113,20 @@ class Glow private constructor(private val shader: RuntimeShader?, private val c
 }
 
 /** Colours for light over the app's own pages. */
-fun ExColors.pageGlow(family: ThemeFamily): List<Color> = if (family == ThemeFamily.CANDY_PINK) {
+fun ExColors.pageGlow(family: ThemeFamily): List<Color> = if (family == ThemeFamily.ABYSS) {
+    listOf(accent, lerp(accent, Color(0xFF2F7FA0), 0.6f), lerp(accent, Color.White, 0.4f), lerp(accent, Color(0xFF3FBFA8), 0.5f))
+} else if (family == ThemeFamily.RIBBON) {
+    listOf(accent, lerp(accent, Color.White, 0.45f), Color(0xFFFFC9A8), lerp(accent, Color(0xFFFF9BC4), 0.5f))
+} else if (family == ThemeFamily.CANDY_PINK) {
     listOf(accent, lerp(accent, Color.White, 0.35f), Color(0xFFFFA62B), lerp(accent, Color(0xFFFF7AE0), 0.4f))
 } else {
     listOf(accent, Color(0xFFFFD56A), lerp(accent, Color.Black, 0.22f), lerp(accent, Color.White, 0.38f))
 }
 
 /** Colours for light over a celebration's own backdrop. */
-fun ExColors.showGlow(family: ThemeFamily): List<Color> = if (family == ThemeFamily.CANDY_PINK) {
+fun ExColors.showGlow(family: ThemeFamily): List<Color> = if (family == ThemeFamily.ABYSS) {
+    listOf(Color(0xFF8FE6EE), Color(0xFF3F9FC0), Color(0xFFD8FBFF), Color(0xFF52CDB6))
+} else if (family.soft) {
     listOf(Color.White, gold(family), lerp(accent, Color.White, 0.6f), Color(0xFFFF9BEA))
 } else {
     listOf(lerp(accent, Color.White, 0.12f), Color(0xFFFFD56A), lerp(accent, Color.Black, 0.12f), Color(0xFFFFB347))

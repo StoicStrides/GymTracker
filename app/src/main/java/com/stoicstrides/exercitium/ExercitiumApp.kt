@@ -37,7 +37,7 @@ class AppContainer(app: Application) {
         scope.launch {
             settings.settings.collect {
                 com.stoicstrides.exercitium.ui.theme.Buzz.level = it.vibrationLevel
-                com.stoicstrides.exercitium.ui.theme.Buzz.candy = it.themeFamily == com.stoicstrides.exercitium.data.settings.ThemeFamily.CANDY_PINK
+                com.stoicstrides.exercitium.ui.theme.Buzz.candy = it.themeFamily.soft
             }
         }
     }

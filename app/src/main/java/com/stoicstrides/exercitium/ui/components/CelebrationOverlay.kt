@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.scene.risingLights
+import com.stoicstrides.exercitium.ui.scene.bigBow
+import com.stoicstrides.exercitium.ui.scene.Satin
 import com.stoicstrides.exercitium.ui.fx.drop
 import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.glass.Pane
@@ -63,6 +66,7 @@ fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, 
         onDone()
     }
     val parts = remember(style) { Particles(style) }
+    val satin = remember(c) { Satin(c) }
     val gold = Color(0xFFD4AF37)
     val palette = listOf(c.accent, c.selection, c.outline, Color.White, gold)
 
@@ -74,7 +78,14 @@ fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, 
         contentAlignment = Alignment.Center,
     ) {
         if (!reduced) {
-            Canvas(Modifier.fillMaxSize()) { draw(style, parts, t.value, palette, c.text, gold, glassy) }
+            Canvas(Modifier.fillMaxSize()) { 
+                val fade = if (t.value > 0.82f) (1f - t.value) / 0.18f else 1f
+                when (style) {
+                    CelebrationStyle.SURFACING -> risingLights(t.value, c, fade)
+                    CelebrationStyle.BIG_BOW -> bigBow(t.value, satin, fade)
+                    else -> draw(style, parts, t.value, palette, c.text, gold, glassy)
+                }
+            }
         }
         // The card springs in quickly and fades at the end.
         val p = t.value
@@ -109,7 +120,7 @@ private class Particles(style: CelebrationStyle) {
         CelebrationStyle.HEART_BURST -> 28
         CelebrationStyle.CONSTELLATION -> 14
         CelebrationStyle.INK_BLOOM -> 12
-        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF -> 0
+        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF, CelebrationStyle.SURFACING, CelebrationStyle.BIG_BOW -> 0
     }
     val a = FloatArray(n) { rnd.nextFloat() }
     val b = FloatArray(n) { rnd.nextFloat() }
@@ -211,8 +222,8 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
                 }
             }
         }
-        // These two draw themselves (see ui/fx), and Off draws nothing.
-        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF -> Unit
+        // These draw themselves (see ui/fx and ui/scene), and Off draws nothing.
+        CelebrationStyle.STACK_DROP, CelebrationStyle.TOTAL_LIFTED, CelebrationStyle.OFF, CelebrationStyle.SURFACING, CelebrationStyle.BIG_BOW -> Unit
         CelebrationStyle.INK_BLOOM -> for (i in 0 until p.n) {
             // Drops of ink spread out and soften, like ink in water.
             val ang = (i.toFloat() / p.n) * 2 * PI.toFloat() + p.a[i]

@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.theme
 
+import com.stoicstrides.exercitium.ui.scene.snow
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -44,11 +45,25 @@ fun Modifier.screenBackground(): Modifier = composed {
         when (family) {
             ThemeFamily.CANDY_PINK -> patternBrush(pattern, c, density)
             ThemeFamily.DARK_ACADEMIA -> grainBrush(c, density)
+            // Light from the surface, a long way up.
+            ThemeFamily.ABYSS -> Brush.verticalGradient(
+                0f to (if (c.isDark) Color(0xFF1B5566).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.8f)),
+                0.45f to (if (c.isDark) Color(0xFF0E3340).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.2f)),
+                1f to (if (c.isDark) Color.Transparent else c.accent.copy(alpha = 0.10f)),
+            )
+            // Folds of satin, just barely.
+            ThemeFamily.RIBBON -> (if (c.isDark) c.accent.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.55f)).let { shine ->
+                Brush.linearGradient(
+                    0f to Color.Transparent, 0.16f to shine, 0.30f to Color.Transparent, 0.46f to c.accent.copy(alpha = 0.035f), 0.62f to shine, 0.80f to Color.Transparent, 1f to c.accent.copy(alpha = 0.05f),
+                    start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(420f * density, 860f * density),
+                )
+            }
         }
     }
     drawBehind {
         drawRect(c.background)
         drawRect(brush)
+        if (family == ThemeFamily.ABYSS) snow(c, 0f, 46)
         if (family == ThemeFamily.DARK_ACADEMIA && c.isDark) {
             drawRect(
                 Brush.radialGradient(

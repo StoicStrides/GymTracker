@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.scene.water
+import com.stoicstrides.exercitium.ui.scene.satinArc
+import com.stoicstrides.exercitium.ui.scene.rememberSway
+import com.stoicstrides.exercitium.ui.scene.pearl
+import com.stoicstrides.exercitium.ui.scene.bow
+import com.stoicstrides.exercitium.ui.scene.Satin
 import com.stoicstrides.exercitium.ui.glass.notes
 import com.stoicstrides.exercitium.ui.glass.glassTube
 import com.stoicstrides.exercitium.ui.glass.glass
@@ -142,6 +148,10 @@ fun TimerRing(
     val lapping = remember { booleanArrayOf(false) }
     val room = LocalGlass.current
     val place = remember { Place() }
+    val sea = family == ThemeFamily.ABYSS
+    val silk = family == ThemeFamily.RIBBON
+    val sway = rememberSway(sea || silk)
+    val satin = remember(c) { Satin(c) }
     val handle by animateFloatAsState(if (rest != null) 1f else 0f, if (reduced) snap() else feel.settle(), label = "handle")
 
     val kick = remember { Animatable(1f) }
@@ -218,15 +228,17 @@ fun TimerRing(
         ) {
             Canvas(Modifier.fillMaxSize().notes(place)) {
                 val stroke = if (room != null) (size.minDimension * 0.1f).coerceIn(16.dp.toPx(), 32.dp.toPx()) else (size.minDimension * 0.058f).coerceIn(9.dp.toPx(), 17.dp.toPx())
-                val inset = stroke / 2 + 2.dp.toPx()
+                // Ribbon leaves room above for its bow.
+                val inset = stroke / 2 + if (silk) (size.minDimension * 0.045f).coerceAtLeast(2.dp.toPx()) else 2.dp.toPx()
                 val radius = size.minDimension / 2 - inset
                 val arc = Size(radius * 2, radius * 2)
                 if (ripple.value < 1f) {
                     drawCircle(c.accent.copy(alpha = 0.8f * (1f - ripple.value)), radius * (0.96f + 0.6f * ripple.value), style = Stroke(5.dp.toPx() * (1f - ripple.value) + 1f))
                 }
+                val thin = 3.5.dp.toPx()
                 if (room == null) {
-                    drawCircle(c.surface, radius = radius - stroke / 2 - 1.dp.toPx())
-                    drawCircle(c.accentSoft, radius = radius, style = Stroke(stroke))
+                    drawCircle(c.surface, radius = if (sea) radius else radius - stroke / 2 - 1.dp.toPx())
+                    drawCircle(if (sea) c.outline else c.accentSoft, radius = radius, style = Stroke(if (sea) 1.5.dp.toPx() else if (silk) stroke * 0.45f else stroke))
                 }
                 val at = shown.floatValue.coerceAtLeast(0f)
                 val over = goal() > 1.0005f
@@ -248,8 +260,20 @@ fun TimerRing(
                             glow = if (onTap != null && f > 0.002f) 1f else 0.4f,
                         ),
                     )
+                } else if (sea) {
+                    // The window fills with water, and it drains as you come up for the next set.
+                    val rock = if (reduced || turning) 0f else (goal() - at) * 6f
+                    water(center, radius - thin, if (laps.under > 0) 1f else laps.part, rock, sway.floatValue, c.accent, c, busy = if (pulse) 1f else 0f)
+                    if (laps.under > 0) drawCircle(colours[(laps.under - 1) % 2], radius, style = Stroke(thin))
+                } else if (silk) {
+                    if (laps.under > 0) satinArc(center, radius, stroke, 1f, satin, if (laps.under % 2 == 0) colours[1] else null)
                 } else if (laps.under > 0) drawCircle(colours[(laps.under - 1) % 2], radius, style = Stroke(stroke))
-                if (room == null && laps.part > 0.002f) drawArc(colours[laps.under % 2], -90f, 360f * laps.part, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                if (room == null && sea && laps.part > 0.002f) {
+                    val turn = 360f * laps.part
+                    drawArc(colours[laps.under % 2].copy(alpha = 0.22f), -90f, turn, false, Offset(inset, inset), arc, style = Stroke(thin * 3.4f, cap = StrokeCap.Round))
+                    drawArc(colours[laps.under % 2], -90f, turn, false, Offset(inset, inset), arc, style = Stroke(thin, cap = StrokeCap.Round))
+                } else if (room == null && silk) satinArc(center, radius, stroke, laps.part, satin, if (laps.under % 2 == 1) colours[1] else null)
+                else if (room == null && laps.part > 0.002f) drawArc(colours[laps.under % 2], -90f, 360f * laps.part, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 restNow?.let { r ->
                     // A mark every 15 seconds (30 for a long rest), and a gold one at the top for your usual rest.
                     val outer = radius - stroke / 2 - 4.dp.toPx()
@@ -257,13 +281,19 @@ fun TimerRing(
                     for (s in each until r.turnSec step each) rotate(s * 360f / r.turnSec) {
                         drawLine(c.textMuted, Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 6.dp.toPx()), 2.5.dp.toPx(), StrokeCap.Round)
                     }
-                    drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
+                    if (!silk) drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
                 }
+                // Tied when you're ready to lift. It comes undone for the rest, and ties itself again as the rest runs down.
+                if (silk) bow(Offset(center.x, center.y - radius), radius * 0.32f, if (restNow != null) (1f - f).coerceIn(0.04f, 1f) else 1f, sway.floatValue, satin, tails = 0.62f)
                 if (handle > 0.01f) rotate(f * 360f) {
                     val h = Offset(center.x, center.y - radius)
                     val s = handle * (if (turning) 1.18f else 1f)
                     val hr = (stroke * if (room != null) 0.62f else 1.05f).coerceAtLeast(14.dp.toPx()) * s
-                    if (room == null) {
+                    if (silk) rotate(-f * 360f, h) { pearl(h, hr) } else if (sea && room == null) {
+                        drawCircle(c.surface, hr, h)
+                        drawCircle(c.gold(family).copy(alpha = 0.30f), hr * 1.25f, h)
+                        drawCircle(c.gold(family), hr * 0.92f, h)
+                    } else if (room == null) {
                         // Edged, so it still stands out from a gold lap.
                         drawCircle(c.surface, hr + 2.5.dp.toPx() * handle, h)
                         drawCircle(c.gold(family), hr, h)
@@ -273,7 +303,7 @@ fun TimerRing(
                     }
                     listOf(-1f, 1f).forEach { k ->
                         val x = h.x + k * hr * 0.22f
-                        drawLine(c.onGold(family), Offset(x, h.y - hr * 0.36f), Offset(x, h.y + hr * 0.36f), 2.dp.toPx() * s, StrokeCap.Round)
+                        drawLine(if (silk) c.accent.takeIf { !c.isDark } ?: c.onAccent else c.onGold(family), Offset(x, h.y - hr * 0.36f), Offset(x, h.y + hr * 0.36f), 2.dp.toPx() * s, StrokeCap.Round)
                     }
                 }
             }

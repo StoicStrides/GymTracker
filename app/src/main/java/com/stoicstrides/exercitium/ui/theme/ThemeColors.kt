@@ -71,7 +71,7 @@ object ThemeColors {
 
     /**
      * Applies chosen colours. Colours not chosen but tied to one that was follow along:
-     * the accent's soft tint, text on a new accent, Dark academia's selection, and whether
+     * the accent's soft tint, text on a new accent, the selection (except in Candy pink), and whether
      * the background counts as dark.
      */
     fun apply(base: ExColors, family: ThemeFamily, overrides: Map<ColorRole, Color>): ExColors {
@@ -82,7 +82,7 @@ object ThemeColors {
         if (ColorRole.ACCENT in overrides || ColorRole.BACKGROUND in overrides) {
             c = c.copy(accentSoft = lerp(c.background, c.accent, if (c.isDark) 0.28f else 0.2f))
         }
-        if (family == ThemeFamily.DARK_ACADEMIA && ColorRole.ACCENT in overrides && ColorRole.SELECTION !in overrides) {
+        if (family != ThemeFamily.CANDY_PINK && ColorRole.ACCENT in overrides && ColorRole.SELECTION !in overrides) {
             c = c.copy(selection = c.accent, onSelection = if (ColorRole.ON_SELECTION in overrides) c.onSelection else c.onAccent)
         }
         if (ColorRole.SELECTION in overrides && ColorRole.ON_SELECTION !in overrides) c = c.copy(onSelection = readableOn(c.selection))
