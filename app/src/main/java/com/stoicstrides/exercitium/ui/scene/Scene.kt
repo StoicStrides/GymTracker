@@ -28,6 +28,7 @@ import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import com.stoicstrides.exercitium.ui.theme.Ex
 import com.stoicstrides.exercitium.ui.theme.ExColors
 import kotlin.math.PI
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -47,11 +48,11 @@ fun rememberSway(on: Boolean = true): FloatState {
     val alive = LocalAlive.current && on
     LaunchedEffect(alive) {
         var last = 0L
-        while (alive) withFrameNanos { now ->
-            if (last == 0L) last = now
-            val gone = now - last
-            if (gone >= 30_000_000L) {
-                t.floatValue = (t.floatValue + (gone / 1e9f).coerceAtMost(0.1f)) % 3600f
+        while (alive) {
+            // Asleep in between, so a fast screen isn't kept busy.
+            delay(26)
+            withFrameNanos { now ->
+                if (last != 0L) t.floatValue = (t.floatValue + ((now - last) / 1e9f).coerceIn(0f, 0.1f)) % 3600f
                 last = now
             }
         }
