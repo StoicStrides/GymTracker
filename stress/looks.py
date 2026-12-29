@@ -44,9 +44,19 @@ sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh("settings put global animator_duration_scale 1; settings put global window_animation_scale 1; settings put global transition_animation_scale 1")
 clear_log()
 glass_on = False
+THEMES = (os.environ.get("LOOKS") or "Dark academia,Candy pink,Abyss,Ribbon").split(",")
+
+def alive(where):
+    """An emulator that has gone away says why, in its own log and the machine's."""
+    if adb("get-state") == "device": return True
+    result(f"the emulator is still there after {where}", False, "see below")
+    for c in ("tail -c 1800 /tmp/emu.log", "free -m", "sudo dmesg | grep -iE 'oom|killed|segfault|trap' | tail -8", "ps aux | grep -c '[q]emu-system'"):
+        print("$", c); print(subprocess.run(c, shell=True, capture_output=True, text=True).stdout, flush=True)
+    drawn(); sys.exit(1)
+
 for glass in (False, True):
     if glass and api < 33: break
-    for theme_name in ("Dark academia", "Candy pink", "Abyss", "Ribbon"):
+    for theme_name in THEMES:
         name = theme_name.split()[0].lower() + ("-glass" if glass else "")
         try:
             seed(active=True); launch()
@@ -54,8 +64,8 @@ for glass in (False, True):
             ok = tap(theme_name); time.sleep(1.5)
             if glass and not glass_on:
                 glass_on = tap("Liquid glass"); time.sleep(2)
-            shot(f"{name}-1-settings")
-            tap("Today"); time.sleep(1.5); shot(f"{name}-2-today")
+            shot(f"{name}-1-settings"); alive(f"{name} in Settings")
+            tap("Today"); time.sleep(1.5); alive(f"{name} on Today"); shot(f"{name}-2-today")
             tap("Resume"); time.sleep(1.5); tap("Chest press"); time.sleep(2)
             here = words()
             ok = ok and "START" in here
@@ -74,6 +84,7 @@ for glass in (False, True):
             result(f"{name}: a set, saved", ok and saved and done == 1, f"sets done {done}, seen: {here[:300]}")
         except Exception as e:
             result(name, False, repr(e))
+        alive(name)
 drawn()
 bad = crashes()
 result("nothing crashed", not bad, str(bad)[:1500])
@@ -86,4 +97,3 @@ result("frames", None, " ".join(sh(f"dumpsys gfxinfo {PKG} | grep -iE 'Total fra
 launch(); tap("Settings"); time.sleep(1); tap("Dark academia"); time.sleep(1)
 if glass_on: tap("Liquid glass")
 time.sleep(1); shot("last"); home()
-if "device" not in adb("get-state"): print(open("/tmp/emu.log").read()[-1500:])

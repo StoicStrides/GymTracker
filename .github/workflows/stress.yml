@@ -4,6 +4,17 @@ name: Stress test on an emulator
 # from the Actions tab. Uses the SDK's own emulator: no third-party actions, and made-up data only.
 on:
   workflow_dispatch:
+    inputs:
+      apis:
+        description: Android versions, as a list
+        default: '["31", "36", "37.0"]'
+      looks:
+        description: Themes to look at, in order
+        default: ''
+      attack:
+        description: Run the attacks as well
+        type: boolean
+        default: true
   push:
     branches: [stress-test]
 
@@ -49,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ['31', '36', '37.0']
+        api: ${{ fromJSON(inputs.apis || '["31", "36", "37.0"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -72,6 +83,8 @@ jobs:
           echo "disk.dataPartition.size=4G" >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 3 > /tmp/emu.log 2>&1 &
       - name: Every theme, plain and glass
+        env:
+          LOOKS: ${{ inputs.looks }}
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 1700 python3 stress/looks.py new.apk || { echo "stopped early"; tail -5 /tmp/emu.log; }
@@ -82,6 +95,7 @@ jobs:
           path: looks
           retention-days: 3
       - name: Attack
+        if: github.event_name != 'workflow_dispatch' || inputs.attack
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 2400 python3 stress/device.py new.apk apks/*.apk || { echo "stopped early"; tail -5 /tmp/emu.log; }
