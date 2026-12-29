@@ -39,6 +39,14 @@ float outside(float2 p, float e) {
 }
 
 half4 main(float2 p) {
+    // Well inside a piece it's flat, and there's nothing to bend. That's most of a large panel, so it's done the quick way.
+    float2 side = size * 0.5 - abs(p - size * 0.5);
+    if (solid < 0.5 && min(side.x, side.y) > max(min(mix(16.0, 26.0, press) * dp, min(size.x, size.y) * 0.5), bow) + dp) {
+        half3 f = frost > 0.99 ? soft.eval(p + at).rgb : mix(sharp.eval(p + at).rgb, soft.eval(p + at).rgb, half(frost));
+        f = mix(half3(dot(f, half3(0.3, 0.59, 0.11))), f, 1.25);
+        f = mix(f, half3(tint.rgb), half(amount)) + half(mix(0.02, 0.05, dark) * (1.0 - p.y / size.y) + press * 0.10);
+        return half4(clamp(f + grain(p), half3(0.0), half3(1.0)), 1.0);
+    }
     float e = bow >= min(size.x, size.y) * 0.5 - 0.6 ? 2.0 : 2.4;
     float d = outside(p, e);
     float s = max(outside(p - float2(0.0, 4.0 * dp), e), 0.0) / (min(11.0 * dp, size.y * 0.5) * max(shade, 0.1) + dp);

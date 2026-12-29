@@ -8,9 +8,33 @@ exec(src.split("def killed_dark_doze")[0])
 OUT = "looks"
 os.makedirs(OUT, exist_ok=True)
 
+import struct
+seen = {}
+
 def shot(name):
+    """Keeps the picture, and a coarse grid of its colours to check what was really drawn."""
     png = f"{OUT}/{api}-{name}.png"
-    sh("screencap -p /data/local/tmp/s.png"); adb("pull", "/data/local/tmp/s.png", png)
+    sh("screencap -p /data/local/tmp/s.png; screencap /data/local/tmp/s.raw"); adb("pull", "/data/local/tmp/s.png", png); adb("pull", "/data/local/tmp/s.raw", f"{T}/s.raw")
+    raw = open(f"{T}/s.raw", "rb").read()
+    w, h = struct.unpack("<II", raw[:8]); start = len(raw) - w * h * 4
+    # Leaves out the phone's own bars, and takes every 9th pixel each way.
+    seen[name] = [raw[(o := start + (y * w + x) * 4):o + 3] for y in range(h // 12, h - h // 12, 9) for x in range(4, w, 9)]
+
+def drawn():
+    """Reads the pictures back: nothing blank, and the glass really is different from the plain look."""
+    for name, px in seen.items():
+        kinds = {}
+        for p in px: kinds[p] = kinds.get(p, 0) + 1
+        top, n = max(kinds.items(), key=lambda k: k[1])
+        share = n / len(px)
+        light = sum(sum(p) for p in px) / len(px) / 3
+        white = kinds.get(b"\xff\xff\xff", 0) / len(px)
+        looks = f"colours {len(kinds)}, commonest {top.hex()} {share:.0%}, pure white {white:.0%}, brightness {light:.0f}"
+        result(f"{name} is drawn", len(kinds) > 60 and white < 0.5 and share < 0.93, looks)
+        plain = seen.get(name.replace("-glass", ""))
+        if "-glass" in name and plain and name.split("-")[2] in ("2", "3", "7"):
+            apart = sum(max(abs(a - b) for a, b in zip(p, q)) > 6 for p, q in zip(px, plain)) / len(px)
+            result(f"{name} differs from the plain look", apart > 0.3, f"{apart:.0%} of it")
 
 wait_boot()
 api = int(sh("getprop ro.build.version.sdk"))
@@ -50,6 +74,7 @@ for glass in (False, True):
             result(f"{name}: a set, saved", ok and saved and done == 1, f"sets done {done}, seen: {here[:300]}")
         except Exception as e:
             result(name, False, repr(e))
+drawn()
 bad = crashes()
 result("nothing crashed", not bad, str(bad)[:1500])
 result("the glass was drawn, not refused", "RuntimeShader" not in sh("logcat -d | grep -i 'RuntimeShader\\|sksl' | head -5"), sh("logcat -d | grep -i 'RuntimeShader\\|sksl' | head -5"))
@@ -57,3 +82,8 @@ if api < 33:
     launch(); tap("Settings"); time.sleep(1)
     result("says why there's no glass here", "Android 13" in words(), words()[:400])
 result("frames", None, " ".join(sh(f"dumpsys gfxinfo {PKG} | grep -iE 'Total frames|Janky|percentile' | head -8").split()))
+# Leaves things as it found them for the tests that follow.
+launch(); tap("Settings"); time.sleep(1); tap("Dark academia"); time.sleep(1)
+if glass_on: tap("Liquid glass")
+time.sleep(1); shot("last"); home()
+if "device" not in adb("get-state"): print(open("/tmp/emu.log").read()[-1500:])
