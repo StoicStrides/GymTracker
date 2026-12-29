@@ -59,7 +59,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
-class WalkthroughTest {
+open class WalkthroughTest {
+    /** The same walks are taken again with liquid glass on: see [GlassWalkthroughTest]. */
+    protected open val glass = false
+
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -99,13 +102,15 @@ class WalkthroughTest {
         val windows = rule.onAllNodes(isRoot()).fetchSemanticsNodes().mapNotNull { (it.root as? ViewRootForTest)?.view?.rootView }.distinct()
         val image = Bitmap.createBitmap(windows[0].width, windows[0].height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
-        windows.filter { it.width == image.width }.forEach { w ->
+        windows.forEach { w ->
             val part = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
             PixelCopy.request(PixelCopy.Request.Builder.ofWindow(w).setSourceRect(Rect(0, 0, w.width, w.height)).setDestinationBitmap(part).build(), { it.run() }) {}
             shadowOf(Looper.getMainLooper()).idle()
-            canvas.drawBitmap(part, 0f, (image.height - w.height).toFloat(), null)
+            // Sheets fill the width and rest on the bottom; dialogs sit in the middle.
+            val full = w.width == image.width
+            canvas.drawBitmap(part, (image.width - w.width) / 2f, (image.height - w.height) / if (full) 1f else 2f, null)
         }
-        File(dir, "%02d-%s.png".format(shot, name)).outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, (if (glass) "glass-" else "") + "%02d-%s.png".format(shot, name)).outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
@@ -197,7 +202,7 @@ class WalkthroughTest {
     }
 
     private fun walk(settings: AppSettings, block: (Long) -> Unit) {
-        val workout = seed(settings)
+        val workout = seed(settings.copy(glass = glass))
         rule.mainClock.autoAdvance = false
         ActivityScenario.launch(MainActivity::class.java).use {
             run(1500)
@@ -297,7 +302,7 @@ class WalkthroughTest {
         described("Workout options").performClick()
         run(500)
         text("Finish workout").performClick()
-        run(600)
+        run(900)
         picture("finish-question")
         text("Finish").performClick()
         run(200)
@@ -458,4 +463,23 @@ class WalkthroughTest {
     private companion object {
         const val LIMIT_MS = 180_000L
     }
+}
+
+/** Everything still works, and can be found, when it's made of glass. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
+class GlassWalkthroughTest : WalkthroughTest() {
+    override val glass = true
+
+    @org.junit.Before
+    fun olderSpelling() {
+        spellForTests()
+        assertTrue("the glass can be drawn here", com.stoicstrides.exercitium.ui.glass.glassPossible)
+    }
+}
+
+/** What phones write as `picture.eval(place)`, the tests' older graphics library calls `sample(picture, place)`. */
+internal fun spellForTests() {
+    com.stoicstrides.exercitium.ui.glass.spelling = { it.replace(Regex("(sharp|soft)\\.eval\\("), "sample($1, ") }
 }

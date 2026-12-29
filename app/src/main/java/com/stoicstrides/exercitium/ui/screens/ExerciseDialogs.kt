@@ -25,10 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import com.stoicstrides.exercitium.ui.glass.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import com.stoicstrides.exercitium.ui.glass.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.data.db.Exercise
 import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.domain.label
@@ -112,8 +114,7 @@ fun ExerciseEditDialog(
                                 .clip(CircleShape)
                                 .border(2.dp, if (selected) c.accent else c.outline, CircleShape)
                                 .padding(4.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) c.accent else c.surfaceRaised),
+                                .plate(CircleShape, if (selected) c.accent else c.surfaceRaised, if (selected) Pane.ACCENT else Pane.RAISED),
                         )
                         Spacer(Modifier.size(12.dp))
                         Text(
@@ -136,7 +137,7 @@ fun ExerciseEditDialog(
                             Text("Less weight is progress", style = Ex.type.body, color = c.text)
                             MutedText("For assisted machines, such as dip or pull-up assist.")
                         }
-                        androidx.compose.material3.Switch(checked = lowerIsBetter, onCheckedChange = { lowerIsBetter = it })
+                        com.stoicstrides.exercitium.ui.glass.Switch(checked = lowerIsBetter, onCheckedChange = { lowerIsBetter = it })
                     }
                 }
                 if (type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS) {

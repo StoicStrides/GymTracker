@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.rememberDrop
+import com.stoicstrides.exercitium.ui.glass.plate
+import com.stoicstrides.exercitium.ui.glass.Pane
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -45,7 +48,6 @@ fun <T> SegmentedChoice(
 ) {
     val c = Ex.colors
     val view = LocalView.current
-    val reduced = Ex.reducedMotion
     val shape = Ex.shapes.pill
     val index = options.indexOf(current).coerceAtLeast(0)
 
@@ -53,24 +55,17 @@ fun <T> SegmentedChoice(
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp)
-            .clip(shape)
-            .background(c.background)
-            .border(1.dp, c.outline, shape)
+            .plate(shape, c.background, Pane.WELL, c.outline, 1.dp)
             .padding(4.dp),
     ) {
         val segment: Dp = maxWidth / options.size
-        val offset by animateDpAsState(
-            targetValue = segment * index,
-            animationSpec = if (reduced) snap<Dp>() else spring<Dp>(dampingRatio = 0.68f, stiffness = 520f),
-            label = "segmentOffset",
-        )
+        val drop = rememberDrop(index)
         Box(
             Modifier
-                .offset(x = offset)
-                .width(segment)
+                .offset(x = segment * drop.left.value)
+                .width((segment * (drop.right.value - drop.left.value)).coerceAtLeast(8.dp))
                 .fillMaxHeight()
-                .clip(shape)
-                .background(c.selection),
+                .plate(shape, c.selection, Pane.TINT),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             options.forEachIndexed { i, option ->

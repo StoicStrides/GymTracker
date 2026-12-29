@@ -66,6 +66,7 @@ fun ExercitiumTheme(
     colors: ExColors,
     reducedMotion: Boolean,
     pattern: CandyPattern = CandyPattern.POLKA_DOTS,
+    glass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val type = remember(family) { typeFor(family) }
@@ -104,7 +105,7 @@ fun ExercitiumTheme(
         LocalExShapes provides shapes,
         LocalThemeFamily provides family,
         LocalReducedMotion provides reducedMotion,
-        LocalFeel provides remember(family) { Feel(bouncy = family == ThemeFamily.CANDY_PINK) },
+        LocalFeel provides remember(family, glass) { Feel(candy = family == ThemeFamily.CANDY_PINK, glass = glass) },
         LocalPattern provides pattern,
     ) {
         MaterialTheme(

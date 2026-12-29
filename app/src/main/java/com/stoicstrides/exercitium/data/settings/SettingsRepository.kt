@@ -67,6 +67,7 @@ class SettingsRepository(context: Context) {
         val platesLift = booleanPreferencesKey("plates_lift")
         val vibration = stringPreferencesKey("vibration")
         val removedWeights = stringPreferencesKey("removed_weights")
+        val glass = booleanPreferencesKey("glass")
     }
 
     val settings: Flow<AppSettings> = store.data
@@ -120,6 +121,7 @@ class SettingsRepository(context: Context) {
             removedWeights = this[Keys.removedWeights]?.let { json ->
                 runCatching { Json.decodeFromString(removedSerializer, json) }.getOrNull()
             } ?: emptyMap(),
+            glass = this[Keys.glass] ?: d.glass,
         )
     }
 
@@ -155,6 +157,7 @@ class SettingsRepository(context: Context) {
         put(Keys.restLight, s.restLight)
         put(Keys.platesLift, s.platesLift)
         put(Keys.vibration, s.vibration?.name)
+        this[Keys.glass] = s.glass
         this[Keys.removedWeights] = Json.encodeToString(removedSerializer, s.removedWeights)
     }
 }

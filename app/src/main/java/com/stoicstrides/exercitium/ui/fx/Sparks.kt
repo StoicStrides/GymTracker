@@ -13,8 +13,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Confetti: hearts and paper for Candy pink, gold leaf and stars for Dark academia. Positions are in dp. */
-class Sparks(private val candy: Boolean, private val colors: List<Color>) {
-    private enum class Shape { DOT, STAR, LEAF, HEART, PAPER }
+class Sparks(private val candy: Boolean, private val colors: List<Color>, private val glass: Boolean = false) {
+    private enum class Shape { DOT, STAR, LEAF, HEART, PAPER, DROP }
     private class Bit(
         var x: Float, var y: Float, var vx: Float, var vy: Float, val life: Float, val r: Float,
         val color: Color, val shape: Shape, val gravity: Float, var angle: Float, val spin: Float, var flip: Float, var age: Float = 0f,
@@ -22,7 +22,8 @@ class Sparks(private val candy: Boolean, private val colors: List<Color>) {
 
     private val bits = ArrayList<Bit>()
     private val rnd = Random(System.nanoTime())
-    private val shapes = if (candy) listOf(Shape.HEART, Shape.PAPER, Shape.DOT, Shape.HEART, Shape.STAR) else listOf(Shape.STAR, Shape.LEAF, Shape.DOT, Shape.STAR)
+    // In glass, most of it is drops of the same stuff, with a little of each theme's own among them.
+    private val shapes = if (glass) listOf(Shape.DROP, Shape.DROP, Shape.DROP, if (candy) Shape.HEART else Shape.STAR) else if (candy) listOf(Shape.HEART, Shape.PAPER, Shape.DOT, Shape.HEART, Shape.STAR) else listOf(Shape.STAR, Shape.LEAF, Shape.DOT, Shape.STAR)
     val isEmpty: Boolean get() = bits.isEmpty()
 
     /** Throws [n] pieces out from a point, around [direction] (radians, 0 is right) and within [spread]. */
@@ -70,6 +71,8 @@ class Sparks(private val candy: Boolean, private val colors: List<Color>) {
         val alpha = ((b.life - b.age) * 2.5f).coerceIn(0f, 1f)
         if (b.shape == Shape.DOT) {
             drawCircle(b.color, r * 0.5f, at, alpha)
+        } else if (b.shape == Shape.DROP) {
+            drop(at, r * 0.8f, b.color, alpha, b.vx, b.vy)
         } else withTransform({
             translate(at.x, at.y)
             rotate(b.angle, Offset.Zero)
@@ -107,4 +110,19 @@ class Sparks(private val candy: Boolean, private val colors: List<Color>) {
         }
         close()
     }
+}
+
+/** A drop, drawn out along the way it's flying, with the light on its shoulder. [vx] and [vy] are in dp a second. */
+internal fun DrawScope.drop(at: Offset, r: Float, color: Color, alpha: Float, vx: Float = 0f, vy: Float = 0f) {
+    if (r <= 0f || alpha <= 0f) return
+    val speed = (kotlin.math.hypot(vx, vy) / 900f).coerceAtMost(0.6f)
+    withTransform({
+        translate(at.x, at.y)
+        rotate(kotlin.math.atan2(vy, vx) * 180f / PI.toFloat(), Offset.Zero)
+        scale(1f + speed, 1f - speed * 0.4f, Offset.Zero)
+    }) {
+        drawCircle(color, r, Offset.Zero, alpha * 0.62f)
+        drawCircle(Color.White, r * 0.93f, Offset.Zero, alpha * 0.5f, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.13f))
+    }
+    drawCircle(Color.White, r * 0.24f, at - Offset(r * 0.3f, r * 0.36f), alpha * 0.95f)
 }

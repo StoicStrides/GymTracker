@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.plate
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.core.animateFloatAsState
 import android.view.View
 import androidx.compose.foundation.background
@@ -69,7 +73,8 @@ fun ExButton(
     val view = LocalView.current
     val c = Ex.colors
     val shape = Ex.shapes.button
-    val candy = Ex.family == ThemeFamily.CANDY_PINK
+    val glassy = LocalGlass.current != null
+    val candy = Ex.family == ThemeFamily.CANDY_PINK && !glassy
     val glossy = candy && kind == ButtonKind.Primary
     // Candy pink buttons have a chunky edge underneath and sink onto it when pressed.
     val chunky = candy && kind != ButtonKind.Quiet
@@ -88,10 +93,11 @@ fun ExButton(
     Row(
         modifier = modifier
             .graphicsLayer {
-                scaleX = if (chunky) 1f else scale
+                // Glass gives like jelly: squashed one way, it spreads the other.
+                scaleX = if (chunky) 1f else if (glassy) 1f + (1f - scale) * 0.45f else scale
                 scaleY = if (chunky) 1f else scale
                 translationY = if (chunky) pressDepth * 3.dp.toPx() else 0f
-                alpha = if (enabled) 1f else 0.45f
+                fade(if (enabled) 1f else 0.45f, glassy)
             }
             .heightIn(min = 52.dp)
             .drawBehind {
@@ -100,8 +106,7 @@ fun ExButton(
                     drawRoundRect(edgeColour, topLeft = Offset(0f, depth), size = size, cornerRadius = CornerRadius(size.height / 2))
                 }
             }
-            .clip(shape)
-            .background(bg)
+            .plate(shape, bg, if (kind == ButtonKind.Primary) Pane.ACCENT else Pane.RAISED, press = { ((1f - scale) / 0.08f) })
             .drawBehind {
                 if (glossy) {
                     drawRect(
@@ -114,7 +119,7 @@ fun ExButton(
                 }
             }
             .then(
-                if (kind == ButtonKind.Secondary) Modifier.border(Ex.shapes.cardBorder, c.outline, shape) else Modifier,
+                if (kind == ButtonKind.Secondary && !glassy) Modifier.border(Ex.shapes.cardBorder, c.outline, shape) else Modifier,
             )
             .clickable(
                 interactionSource = interaction,

@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.ui.components
 
+import androidx.compose.ui.geometry.Size
+import com.stoicstrides.exercitium.ui.glass.notes
+import com.stoicstrides.exercitium.ui.glass.glass
+import com.stoicstrides.exercitium.ui.glass.Place
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.Canvas
@@ -75,6 +81,8 @@ fun Dial(
     describe: (Int) -> String = label,
 ) {
     if (count <= 0) return
+    val room = LocalGlass.current
+    val place = remember { Place() }
     val c = Ex.colors
     val family = Ex.family
     val feel = Ex.feel
@@ -105,6 +113,7 @@ fun Dial(
 
     Canvas(
         modifier
+            .notes(place)
             .fillMaxWidth()
             .height(height)
             .clipToBounds()
@@ -181,6 +190,14 @@ fun Dial(
                     drawText(t, color = if (active) lerp(c.textMuted, c.accent, near) else c.textMuted, topLeft = Offset(x - t.size.width / 2, cy - t.size.height / 2))
                 }
             }
+        }
+        if (room != null) {
+            // A bead that leans the way the dial is being spun.
+            val pull = (at.value - stop).coerceIn(-0.5f, 0.5f)
+            val r = 7.dp.toPx()
+            val rx = r * (1f + kotlin.math.abs(pull) * 0.5f)
+            glass(room, place.at, Offset(mid - rx - pull * 4.dp.toPx(), 2.dp.toPx()), Size(rx * 2, r * 2), r, gold, Pane.SOLID, shade = 0.5f)
+            return@Canvas
         }
         val m = Path().apply {
             moveTo(mid - 9.dp.toPx(), 0f)

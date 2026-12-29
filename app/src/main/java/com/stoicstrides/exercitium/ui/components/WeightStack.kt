@@ -1,5 +1,10 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.notes
+import com.stoicstrides.exercitium.ui.glass.glass
+import com.stoicstrides.exercitium.ui.glass.Place
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -92,11 +97,14 @@ fun WeightStack(
         }
     }
 
+    val room = LocalGlass.current
+    val place = remember { Place() }
     val count = rungs.all.size
     val picked by rememberUpdatedState(selected)
     val pick by rememberUpdatedState(onPick)
     Canvas(
         modifier
+            .notes(place)
             .semantics {
                 contentDescription = "Weight stack"
                 stateDescription = rungs.all.getOrNull(selected)?.let(label) ?: ""
@@ -136,8 +144,12 @@ fun WeightStack(
         val gold = c.gold(family)
         val onGold = c.onGold(family)
         val rail = CornerRadius(3.dp.toPx())
-        drawRoundRect(c.outline, Offset(g.left - 8.dp.toPx(), 0f), Size(5.dp.toPx(), size.height), rail)
-        drawRoundRect(c.outline, Offset(g.right + 3.dp.toPx(), 0f), Size(5.dp.toPx(), size.height), rail)
+        fun rod(x: Float) {
+            val s = Size(5.dp.toPx(), size.height)
+            if (room == null) drawRoundRect(c.outline, Offset(x, 0f), s, rail) else glass(room, place.at, Offset(x, 0f), s, 2.5.dp.toPx(), c.outline, Pane.RAISED, shade = 0.4f)
+        }
+        rod(g.left - 8.dp.toPx())
+        rod(g.right + 3.dp.toPx())
         // The cable, above the plates.
         drawRoundRect(c.textMuted, Offset((g.left + g.right) / 2 - 3.dp.toPx(), -6.dp.toPx() - raise), Size(6.dp.toPx(), g.top + 8.dp.toPx()), rail)
 
@@ -151,6 +163,8 @@ fun WeightStack(
                 on -> c.accentSoft
                 else -> c.surfaceRaised
             }
+            // How near the pin is, so the colour runs from plate to plate as it passes.
+            val near = (1f - kotlin.math.abs(pin - i)).coerceIn(0f, 1f)
             val text = when {
                 chosen -> if (own) onGold else c.onAccent
                 on -> c.text
@@ -163,12 +177,31 @@ fun WeightStack(
             val h = g.plate * (if (chosen) 1f + 0.12f * grip else 1f)
             val x = (g.left + g.right) / 2 - w / 2 + slide
             val y = g.top + i * g.pitch - (h - g.plate) / 2 - if (on) raise else 0f
-            drawRoundRect(fill.copy(alpha = fill.alpha * fade), Offset(x, y), Size(w, h), corner)
-            drawRoundRect((if (own) gold else if (chosen) c.accent else c.outline).copy(alpha = fade), Offset(x, y), Size(w, h), corner, style = Stroke(1.dp.toPx()))
+            if (room != null) {
+                val lit = chosen || near > 0.5f
+                glass(
+                    room, place.at, Offset(x, y), Size(w, h), if (candy) h / 2 else 6.dp.toPx(),
+                    if (own) gold.copy(alpha = if (chosen) 1f else 0.9f) else if (on || lit) c.accent else c.surfaceRaised,
+                    if (chosen) (if (own) Pane.TINT else Pane.ACCENT) else Pane.RAISED,
+                    press = if (chosen) grip else near * 0.6f, alpha = fade, shade = 0.45f,
+                )
+            } else drawRoundRect(fill.copy(alpha = fill.alpha * fade), Offset(x, y), Size(w, h), corner)
+            if (room == null) drawRoundRect((if (own) gold else if (chosen) c.accent else c.outline).copy(alpha = fade), Offset(x, y), Size(w, h), corner, style = Stroke(1.dp.toPx()))
             val t = labels[i]
             drawText(t, color = text.copy(alpha = text.alpha * fade), topLeft = Offset(x + w / 2 - t.size.width / 2, y + h / 2 - t.size.height / 2))
         }
-        drawPin(g, g.top + pin * g.pitch + g.plate / 2 - raise, 1f + 0.18f * grip, gold, onGold, lerp(gold, Color.Black, 0.35f))
+        val pinY = g.top + pin * g.pitch + g.plate / 2 - raise
+        if (room == null) drawPin(g, pinY, 1f + 0.18f * grip, gold, onGold, lerp(gold, Color.Black, 0.35f)) else {
+            // A bead of gold. Moving fast, it's drawn out along the way it's going.
+            val r = 15.dp.toPx() * (1f + 0.18f * grip)
+            val pull = if (dragging || reduced) 0f else (selected - pin).coerceIn(-1.5f, 1.5f) * 0.16f
+            val cx = g.right + 28.dp.toPx()
+            glass(room, place.at, Offset(g.right - 16.dp.toPx(), pinY - 3.dp.toPx()), Size(cx - g.right + 12.dp.toPx(), 6.dp.toPx()), 3.dp.toPx(), gold, Pane.SOLID, shade = 0.4f)
+            val rx = r * (1f - kotlin.math.abs(pull) * 0.6f)
+            val ry = r * (1f + kotlin.math.abs(pull))
+            glass(room, place.at, Offset(cx - rx, pinY - ry), Size(rx * 2, ry * 2), minOf(rx, ry), gold, Pane.SOLID, shade = 0.7f)
+            grips(cx, pinY, r, 1f + 0.18f * grip, onGold)
+        }
     }
 }
 
@@ -187,6 +220,10 @@ private fun DrawScope.drawPin(g: StackGeometry, y: Float, scale: Float, gold: Co
     drawLine(gold, Offset(g.right - 14.dp.toPx(), y), Offset(cx, y), 5.dp.toPx(), StrokeCap.Round)
     drawCircle(edge, r, Offset(cx, y + 2.dp.toPx()))
     drawCircle(gold, r, Offset(cx, y))
+    grips(cx, y, r, scale, onGold)
+}
+
+private fun DrawScope.grips(cx: Float, y: Float, r: Float, scale: Float, onGold: Color) {
     listOf(-3f, 3f).forEach { d ->
         val dy = d.dp.toPx() * scale
         drawLine(onGold.copy(alpha = 0.7f), Offset(cx - r * 0.42f, y + dy), Offset(cx + r * 0.42f, y + dy), 2.dp.toPx(), StrokeCap.Round)

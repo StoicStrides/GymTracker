@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,6 +71,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.data.db.ExerciseStatus
 import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.data.db.WeightPicker
@@ -464,8 +468,7 @@ private fun SetHeader(info: SetInfo, open: List<WorkoutExerciseRow>, here: Int, 
                             Modifier
                                 .height(6.dp)
                                 .width((6 + 15 * wide.coerceIn(0f, 1.3f)).dp)
-                                .clip(CircleShape)
-                                .background(if (i == here) c.accent else c.outline),
+                                .plate(CircleShape, if (i == here) c.accent else c.outline, if (i == here) Pane.ACCENT else Pane.RAISED),
                         )
                     }
                 }
@@ -493,9 +496,7 @@ private fun SetNotes(info: SetInfo, previousHere: WorkoutSet?, records: List<Per
         Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .border(1.dp, c.outline, RoundedCornerShape(12.dp))
+            .plate(RoundedCornerShape(12.dp), c.surface, Pane.CARD, c.outline, 1.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         if (bestPb != null) {
@@ -604,7 +605,7 @@ private fun WeightCard(
                         description = "Weight dial",
                         special = rungs::isOwn,
                         firmAt = lastIndex,
-                        modifier = Modifier.locked(!enabled).clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+                        modifier = Modifier.locked(!enabled).plate(RoundedCornerShape(12.dp), c.surfaceRaised, Pane.RAISED),
                     )
                 }
                 MutedText(last)
@@ -614,7 +615,8 @@ private fun WeightCard(
 }
 
 /** Controls that can't be used while a set is running: faded, and deaf to touches. */
-private fun Modifier.locked(locked: Boolean): Modifier = if (!locked) this else alpha(0.5f).pointerInput(Unit) {
+@Composable
+private fun Modifier.locked(locked: Boolean): Modifier = if (!locked) this else (if (LocalGlass.current != null) graphicsLayer { fade(0.5f, true) } else alpha(0.5f)).pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
@@ -683,7 +685,7 @@ private fun RepsCard(info: SetInfo, lastReps: Int?, settings: AppSettings, vm: W
                 description = "Reps dial",
                 spacing = 50.dp,
                 firmAt = lastReps,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+                modifier = Modifier.plate(RoundedCornerShape(12.dp), c.surfaceRaised, Pane.RAISED),
             )
             val weight = if (info.row.exerciseType == ExerciseType.WEIGHT_REPS) Units.formatGymWeight(set.weightKg ?: 0.0, settings.gymWeightUnit) else null
             if (tooFast && target != null && pace != null) {
@@ -744,7 +746,7 @@ private fun DurationCard(set: WorkoutSet, lastSec: Int?, enabled: Boolean, vm: W
                 description = "Time dial",
                 spacing = 56.dp,
                 firmAt = lastSec?.let { l -> stops.indexOf(l) },
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+                modifier = Modifier.plate(RoundedCornerShape(12.dp), c.surfaceRaised, Pane.RAISED),
             )
             lastSec?.let { MutedText("Last time ${Units.formatDuration(it)}") }
         }

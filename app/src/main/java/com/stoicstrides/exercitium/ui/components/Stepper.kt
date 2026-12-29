@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.plate
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -145,9 +148,7 @@ fun StepButton(symbol: String, description: String, modifier: Modifier = Modifie
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
-            .background(c.accentSoft)
-            .border(Ex.shapes.cardBorder, c.outline, CircleShape)
+            .plate(CircleShape, if (LocalGlass.current != null) c.accent else c.accentSoft, if (LocalGlass.current != null) Pane.WELL else Pane.RAISED, c.outline, Ex.shapes.cardBorder, press = { (1f - scale) / 0.14f })
             .semantics {
                 role = Role.Button
                 contentDescription = description
@@ -180,6 +181,6 @@ fun StepButton(symbol: String, description: String, modifier: Modifier = Modifie
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, style = Ex.type.number.copy(fontSize = 34.sp, lineHeight = 34.sp), color = c.accent)
+        Text(symbol, style = Ex.type.number.copy(fontSize = 34.sp, lineHeight = 34.sp), color = if (LocalGlass.current != null) c.text else c.accent)
     }
 }

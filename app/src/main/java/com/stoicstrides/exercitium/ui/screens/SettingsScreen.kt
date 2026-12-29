@@ -1,5 +1,11 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
+import com.stoicstrides.exercitium.ui.theme.Buzz
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import android.content.Context
@@ -10,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.data.settings.CandyPattern
 import com.stoicstrides.exercitium.ui.theme.rememberPatternBrush
 import android.content.Intent
@@ -80,6 +88,7 @@ fun SettingsScreen(
                 },
                 onSelect = { v -> onChange { it.copy(themeFamily = v) } },
             )
+            GlassRow(settings.glass) { v -> onChange { it.copy(glass = v) } }
             FieldLabel("Mode")
             SegmentedChoice(
                 options = DarkModePref.entries,
@@ -328,8 +337,7 @@ private fun PatternGrid(current: CandyPattern, onPick: (CandyPattern) -> Unit) {
                 androidx.compose.foundation.layout.Box(
                     Modifier
                         .size(62.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.background)
+                        .plate(RoundedCornerShape(14.dp), c.background, Pane.WELL)
                         .background(brush)
                         .border(if (selected) 3.dp else 1.dp, if (selected) c.selection else c.outline, RoundedCornerShape(14.dp)),
                 )
@@ -422,5 +430,27 @@ private fun LockScreenCard(settings: AppSettings, onChange: ((AppSettings) -> Ap
             "Timers also appear as a Live Update (Samsung's Now Bar, the status bar chip) with buttons, and " +
                 "stay visible even when your lock screen hides notification content.",
         )
+    }
+}
+
+/** Everything made of glass, in either theme. Older phones can't draw it, and say so. */
+@Composable
+private fun GlassRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    val possible = com.stoicstrides.exercitium.ui.glass.glassPossible
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .toggleable(value = on && possible, enabled = possible, role = Role.Switch) {
+                Buzz.firm()
+                onChange(it)
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Liquid glass", style = Ex.type.body, color = Ex.colors.text)
+            if (!possible) MutedText("Needs Android 13 or later")
+        }
+        com.stoicstrides.exercitium.ui.glass.Switch(checked = on && possible, onCheckedChange = null, enabled = possible)
     }
 }

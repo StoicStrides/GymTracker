@@ -86,7 +86,7 @@ class Glow private constructor(private val shader: RuntimeShader?, private val c
         s.setFloatUniform("head", f.head)
         s.setFloatUniform("burst", f.burst)
         s.setFloatUniform("flash", f.flash.coerceIn(0f, 1f))
-        colors.forEachIndexed { i, c -> s.setFloatUniform("c$i", c.red, c.green, c.blue, 1f) }
+        colors.forEachIndexed { i, c -> s.setFloatUniform("c$i", floatArrayOf(c.red, c.green, c.blue, 1f)) }
         // A new brush each time, so Compose notices that the shader's values have changed.
         val b = ShaderBrush(s)
         if (edgeOnly) {

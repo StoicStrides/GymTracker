@@ -1,7 +1,16 @@
 package com.stoicstrides.exercitium.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.SnackbarData
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import com.stoicstrides.exercitium.ui.glass.rememberDrop
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.data.StorageTrouble
 import com.stoicstrides.exercitium.data.backup.BackupManager
 import com.stoicstrides.exercitium.data.db.KeepDamaged
@@ -47,7 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import com.stoicstrides.exercitium.ui.glass.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
@@ -236,6 +245,7 @@ fun AppRoot(
     BackHandler(enabled = lockedWorkoutId == null && stack.size > 1) { pop() }
     BackHandler(enabled = stack.size == 1 && tab != Tab.TODAY) { tab = Tab.TODAY }
 
+    val feel = Ex.feel
     val fx = remember { com.stoicstrides.exercitium.ui.fx.Fx() }
     CompositionLocalProvider(com.stoicstrides.exercitium.ui.fx.LocalFx provides fx, LocalSnacks provides snacks, LocalRequestNotifications provides requestNotifications) {
         Box(Modifier.fillMaxSize().screenBackground()) {
@@ -248,6 +258,8 @@ fun AppRoot(
                 transitionSpec = {
                     if (reduced) {
                         fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
+                    } else if (feel.glass) {
+                        pour(if (targetState.first >= initialState.first) 1 else -1, feel)
                     } else {
                         val forward = targetState.first >= initialState.first
                         val dir = if (forward) 1 else -1
@@ -339,13 +351,17 @@ fun AppRoot(
                         end = 12.dp,
                     ),
             ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = Ex.shapes.card,
-                    containerColor = c.text,
-                    contentColor = c.background,
-                    actionColor = c.accentSoft,
-                )
+                if (LocalGlass.current != null) {
+                    GlassMessage(data)
+                } else {
+                    Snackbar(
+                        snackbarData = data,
+                        shape = Ex.shapes.card,
+                        containerColor = c.text,
+                        contentColor = c.background,
+                        actionColor = c.accentSoft,
+                    )
+                }
             }
 
             // Over everything, messages included; whatever was there is still there afterwards.
@@ -413,7 +429,9 @@ private fun TabsPage(
     onOpenColours: () -> Unit,
 ) {
     val reduced = Ex.reducedMotion
-    Column(Modifier.fillMaxSize().screenBackground()) {
+    val feel = Ex.feel
+    // With glass on, the background stays still behind the pages, as something for them to move over.
+    Column(Modifier.fillMaxSize().then(if (feel.glass) Modifier else Modifier.screenBackground())) {
         val holder = rememberSaveableStateHolder()
         AnimatedContent(
             targetState = tab,
@@ -421,6 +439,8 @@ private fun TabsPage(
             transitionSpec = {
                 if (reduced) {
                     fadeIn(tween(Motion.QUICK)) togetherWith fadeOut(tween(Motion.QUICK))
+                } else if (feel.glass) {
+                    pour(if (targetState.ordinal > initialState.ordinal) 1 else -1, feel)
                 } else {
                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
                     (slideInHorizontally(Motion.glide()) { w -> dir * w / 5 } + fadeIn(tween(Motion.MEDIUM))) togetherWith
@@ -456,34 +476,51 @@ private fun TabsPage(
     }
 }
 
+/** Pages of glass: the new one swells into place as the old one sinks back. */
+private fun pour(dir: Int, feel: com.stoicstrides.exercitium.ui.theme.Feel) =
+    (slideInHorizontally(feel.slide()) { w -> dir * w / 4 } + scaleIn(feel.slide(), initialScale = 0.92f) + fadeIn(tween(Motion.MEDIUM))) togetherWith
+        (slideOutHorizontally(feel.slide()) { w -> -dir * w / 8 } + scaleOut(tween(Motion.MEDIUM), targetScale = 0.95f) + fadeOut(tween(Motion.QUICK)))
+
+/** The short message with its Undo, on a piece of glass. */
+@Composable
+private fun GlassMessage(data: SnackbarData) {
+    val c = Ex.colors
+    Row(
+        Modifier.padding(12.dp).fillMaxWidth().plate(Ex.shapes.card, c.surfaceRaised, Pane.RAISED).heightIn(min = 52.dp).padding(start = 18.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(data.visuals.message, style = Ex.type.body, color = c.text, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        data.visuals.actionLabel?.let { label ->
+            TextButton(onClick = data::performAction) { Text(label, style = Ex.type.label, color = c.accent) }
+        }
+    }
+}
+
 @Composable
 private fun BottomTabs(current: Tab, onSelect: (Tab) -> Unit) {
     val c = Ex.colors
-    val reduced = Ex.reducedMotion
     val candy = Ex.family == ThemeFamily.CANDY_PINK
     val pillWidth = 64.dp
+    val glassy = LocalGlass.current != null
 
-    Column(Modifier.fillMaxWidth().background(c.surface)) {
-        HorizontalDivider(color = c.outline, thickness = Ex.shapes.cardBorder)
+    // In glass, the bar is a piece of its own, floating clear of the edges.
+    Column(if (glassy) Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).plate(Ex.shapes.pill, c.surface, Pane.CARD) else Modifier.fillMaxWidth().background(c.surface)) {
+        if (!glassy) HorizontalDivider(color = c.outline, thickness = Ex.shapes.cardBorder)
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(if (glassy) Modifier else Modifier.navigationBarsPadding())
                 .height(76.dp)
                 .padding(horizontal = 8.dp),
         ) {
             val slot: Dp = maxWidth / Tab.entries.size
-            val x by animateDpAsState(
-                targetValue = slot * current.ordinal + (slot - pillWidth) / 2,
-                animationSpec = if (reduced) snap<Dp>() else spring<Dp>(dampingRatio = 0.7f, stiffness = 480f),
-                label = "tabPill",
-            )
+            val drop = rememberDrop(current.ordinal, 0.7f, 480f)
+            val spread = drop.right.value - drop.left.value - 1f
             Box(
                 Modifier
-                    .offset(x = x, y = 10.dp)
-                    .size(width = pillWidth, height = 34.dp)
-                    .clip(Ex.shapes.pill)
-                    .background(if (candy) c.selection else c.accent.copy(alpha = 0.22f)),
+                    .offset(x = slot * drop.left.value + (slot - pillWidth) / 2, y = 10.dp + 5.dp * spread.coerceIn(0f, 1f))
+                    .size(width = (pillWidth + slot * spread).coerceAtLeast(20.dp), height = 34.dp - 10.dp * spread.coerceIn(0f, 1f))
+                    .plate(Ex.shapes.pill, if (candy) c.selection else if (glassy) c.accent else c.accent.copy(alpha = 0.22f), if (candy) Pane.TINT else if (glassy) Pane.ACCENT else Pane.RAISED),
             )
             Row(Modifier.fillMaxSize()) {
                 Tab.entries.forEach { t ->
@@ -514,7 +551,7 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: 
     )
     val iconTint = when {
         selected && candy -> c.onSelection
-        selected -> c.accent
+        selected -> if (LocalGlass.current != null) c.onAccent else c.accent
         else -> c.icon
     }
     Column(

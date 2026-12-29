@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.components.rememberPressScale
 import com.stoicstrides.exercitium.ui.theme.Motion
 import kotlinx.coroutines.delay
@@ -37,7 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import com.stoicstrides.exercitium.ui.components.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.stoicstrides.exercitium.ui.glass.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -261,8 +263,7 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
             .padding(3.dp)
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(CircleShape)
-            .background(if (trained) c.accent else androidx.compose.ui.graphics.Color.Transparent)
+            .plate(CircleShape, if (trained) c.accent else androidx.compose.ui.graphics.Color.Transparent, if (trained) Pane.ACCENT else Pane.RAISED)
             .then(if (isToday && !trained) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), enabled = !future, onClick = onClick),
         contentAlignment = Alignment.Center,

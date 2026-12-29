@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
+import com.stoicstrides.exercitium.ui.glass.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.data.db.ExerciseType
 import com.stoicstrides.exercitium.data.db.WeightPicker
 import com.stoicstrides.exercitium.data.settings.AppSettings
@@ -171,11 +175,12 @@ internal fun VibrationChoice(settings: AppSettings, onChange: ((AppSettings) -> 
 @Composable
 private fun EffectRow(text: String, checked: Boolean, enabled: Boolean = true, strong: Boolean = false, onChange: (Boolean) -> Unit) {
     val c = Ex.colors
+    val glassy = LocalGlass.current != null
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .graphicsLayer { fade(if (enabled) 1f else 0.45f, glassy) }
             .toggleable(value = checked, enabled = enabled, role = Role.Switch) {
                 Buzz.firm()
                 onChange(it)
@@ -183,7 +188,7 @@ private fun EffectRow(text: String, checked: Boolean, enabled: Boolean = true, s
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = if (strong) Ex.type.label else Ex.type.body, color = c.text, modifier = Modifier.weight(1f))
-        androidx.compose.material3.Switch(checked = checked && enabled, onCheckedChange = null, enabled = enabled)
+        com.stoicstrides.exercitium.ui.glass.Switch(checked = checked && enabled, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -211,9 +216,7 @@ internal fun PickerChoice(current: WeightPicker, onPick: (WeightPicker) -> Unit)
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(Ex.shapes.card)
-                    .background(if (on) c.accent else c.surfaceRaised)
-                    .border(Ex.shapes.cardBorder, if (on) c.accent else c.outline, Ex.shapes.card)
+                    .plate(Ex.shapes.card, if (on) c.accent else c.surfaceRaised, if (on) Pane.ACCENT else Pane.RAISED, if (on) c.accent else c.outline, Ex.shapes.cardBorder)
                     .selectable(selected = on, role = Role.RadioButton) {
                         Buzz.firm()
                         onPick(p)

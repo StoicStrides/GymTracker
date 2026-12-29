@@ -6,6 +6,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.components.Dial
 import com.stoicstrides.exercitium.ui.components.RollingNumber
 import kotlin.math.roundToInt
@@ -432,7 +434,7 @@ private fun BodyWeightDial(valueKg: Double?, lastKg: Double?, unit: BodyWeightUn
                 firmAt = lastKg?.let(::indexOf),
                 grabAtOnce = false,
                 active = valueKg != null,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised),
+                modifier = Modifier.plate(RoundedCornerShape(12.dp), c.surfaceRaised, Pane.RAISED),
             )
             MutedText(
                 when {

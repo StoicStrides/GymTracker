@@ -35,6 +35,11 @@ fun Modifier.screenBackground(): Modifier = composed {
     val family = Ex.family
     val pattern = LocalPattern.current
     val density = LocalDensity.current.density
+    val room = com.stoicstrides.exercitium.ui.glass.LocalGlass.current
+    if (room != null) {
+        val picture = remember(room) { room.backdrop.asImageBitmap() }
+        return@composed drawBehind { drawImage(picture) }
+    }
     val brush = remember(family, pattern, c, density) {
         when (family) {
             ThemeFamily.CANDY_PINK -> patternBrush(pattern, c, density)
@@ -77,12 +82,12 @@ private fun grainBrush(c: ExColors, density: Float): Brush {
 }
 
 /** Draws one small tile of the chosen pattern, so it repeats like printed fabric. */
-fun patternBrush(pattern: CandyPattern, c: ExColors, density: Float): Brush {
+fun patternBrush(pattern: CandyPattern, c: ExColors, density: Float, inkOver: Color? = null): Brush {
     val tileDp = if (pattern == CandyPattern.GINGHAM) 14f else 26f
     val size = (tileDp * density).toInt().coerceAtLeast(16)
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val ink = (if (c.isDark) c.accent.copy(alpha = 0.13f) else c.outline.copy(alpha = 0.30f)).toArgb()
+    val ink = (inkOver ?: if (c.isDark) c.accent.copy(alpha = 0.13f) else c.outline.copy(alpha = 0.30f)).toArgb()
     val accent2 = (if (c.isDark) c.selection.copy(alpha = 0.12f) else c.selection.copy(alpha = 0.45f)).toArgb()
     val leaf = (if (c.isDark) Color(0xFF8FD3A0).copy(alpha = 0.12f) else Color(0xFF7CC08A).copy(alpha = 0.35f)).toArgb()
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL }

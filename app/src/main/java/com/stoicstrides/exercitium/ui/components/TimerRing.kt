@@ -1,5 +1,13 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.notes
+import com.stoicstrides.exercitium.ui.glass.glassTube
+import com.stoicstrides.exercitium.ui.glass.glass
+import com.stoicstrides.exercitium.ui.glass.Place
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
+import com.stoicstrides.exercitium.ui.glass.Liquid
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -132,6 +140,8 @@ fun TimerRing(
     val shown = follow(feel.ringStiffness, feel.ringDrag, hold = { turning }, target = goal)
     // Springing up to a full ring overshoots it a little, which mustn't look like a second lap.
     val lapping = remember { booleanArrayOf(false) }
+    val room = LocalGlass.current
+    val place = remember { Place() }
     val handle by animateFloatAsState(if (rest != null) 1f else 0f, if (reduced) snap() else feel.settle(), label = "handle")
 
     val kick = remember { Animatable(1f) }
@@ -206,16 +216,18 @@ fun TimerRing(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = (size.minDimension * 0.058f).coerceIn(9.dp.toPx(), 17.dp.toPx())
+            Canvas(Modifier.fillMaxSize().notes(place)) {
+                val stroke = if (room != null) (size.minDimension * 0.1f).coerceIn(16.dp.toPx(), 32.dp.toPx()) else (size.minDimension * 0.058f).coerceIn(9.dp.toPx(), 17.dp.toPx())
                 val inset = stroke / 2 + 2.dp.toPx()
                 val radius = size.minDimension / 2 - inset
                 val arc = Size(radius * 2, radius * 2)
                 if (ripple.value < 1f) {
                     drawCircle(c.accent.copy(alpha = 0.8f * (1f - ripple.value)), radius * (0.96f + 0.6f * ripple.value), style = Stroke(5.dp.toPx() * (1f - ripple.value) + 1f))
                 }
-                drawCircle(c.surface, radius = radius - stroke / 2 - 1.dp.toPx())
-                drawCircle(c.accentSoft, radius = radius, style = Stroke(stroke))
+                if (room == null) {
+                    drawCircle(c.surface, radius = radius - stroke / 2 - 1.dp.toPx())
+                    drawCircle(c.accentSoft, radius = radius, style = Stroke(stroke))
+                }
                 val at = shown.floatValue.coerceAtLeast(0f)
                 val over = goal() > 1.0005f
                 if (over) lapping[0] = true else if (at <= 1f) lapping[0] = false
@@ -223,8 +235,21 @@ fun TimerRing(
                 val laps = Laps.of(f)
                 // Each lap covers the one before: accent, gold, accent...
                 val colours = listOf(c.accent, c.lap(family))
-                if (laps.under > 0) drawCircle(colours[(laps.under - 1) % 2], radius, style = Stroke(stroke))
-                if (laps.part > 0.002f) drawArc(colours[laps.under % 2], -90f, 360f * laps.part, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                if (room != null) {
+                    val face = radius - stroke / 2
+                    glass(room, place.at, Offset(center.x - face, center.y - face), Size(face * 2, face * 2), face, c.surface, Pane.WELL, press = (1f - press) / 0.06f, shade = 0f)
+                    glassTube(
+                        room, place.at, radius, stroke / 2,
+                        Liquid(
+                            fill = laps.part, colour = colours[laps.under % 2], under = if (laps.under > 0) colours[(laps.under - 1) % 2] else null,
+                            time = if (reduced) 0f else SystemClock.uptimeMillis() % 1_000_000L / 1000f,
+                            // It lags behind where it's going, and swings past, so it rocks as it settles.
+                            slosh = if (reduced || turning) 0f else (goal() - at) * 16f + (1f - press) * 8f,
+                            glow = if (onTap != null && f > 0.002f) 1f else 0.4f,
+                        ),
+                    )
+                } else if (laps.under > 0) drawCircle(colours[(laps.under - 1) % 2], radius, style = Stroke(stroke))
+                if (room == null && laps.part > 0.002f) drawArc(colours[laps.under % 2], -90f, 360f * laps.part, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 restNow?.let { r ->
                     // A mark every 15 seconds (30 for a long rest), and a gold one at the top for your usual rest.
                     val outer = radius - stroke / 2 - 4.dp.toPx()
@@ -237,10 +262,15 @@ fun TimerRing(
                 if (handle > 0.01f) rotate(f * 360f) {
                     val h = Offset(center.x, center.y - radius)
                     val s = handle * (if (turning) 1.18f else 1f)
-                    val hr = (stroke * 1.05f).coerceAtLeast(14.dp.toPx()) * s
-                    // Edged, so it still stands out from a gold lap.
-                    drawCircle(c.surface, hr + 2.5.dp.toPx() * handle, h)
-                    drawCircle(c.gold(family), hr, h)
+                    val hr = (stroke * if (room != null) 0.62f else 1.05f).coerceAtLeast(14.dp.toPx()) * s
+                    if (room == null) {
+                        // Edged, so it still stands out from a gold lap.
+                        drawCircle(c.surface, hr + 2.5.dp.toPx() * handle, h)
+                        drawCircle(c.gold(family), hr, h)
+                    } else rotate(-f * 360f, h) {
+                        // Turned back, so the light on it stays where the light is.
+                        glass(room, place.at, h - Offset(hr, hr), Size(hr * 2, hr * 2), hr, c.gold(family), Pane.SOLID)
+                    }
                     listOf(-1f, 1f).forEach { k ->
                         val x = h.x + k * hr * 0.22f
                         drawLine(c.onGold(family), Offset(x, h.y - hr * 0.36f), Offset(x, h.y + hr * 0.36f), 2.dp.toPx() * s, StrokeCap.Round)

@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
@@ -43,7 +45,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.DropdownMenu
+import com.stoicstrides.exercitium.ui.glass.DropdownMenu
 import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.Icon
 import com.stoicstrides.exercitium.ui.components.IconButton
@@ -318,9 +320,7 @@ private fun ExerciseChoice(row: WorkoutExerciseRow, sets: List<WorkoutSet>, modi
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(shape)
-            .background(if (complete) c.accentSoft else c.surface)
-            .border(Ex.shapes.cardBorder, if (complete) c.accent else c.outline, shape)
+            .plate(shape, if (complete) c.accentSoft else c.surface, if (complete) Pane.RAISED else Pane.CARD, if (complete) c.accent else c.outline, Ex.shapes.cardBorder)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 Haptics.press(view)
                 onClick()
@@ -340,7 +340,7 @@ private fun ExerciseChoice(row: WorkoutExerciseRow, sets: List<WorkoutSet>, modi
         }
         if (complete) {
             Box(
-                Modifier.size(32.dp).clip(CircleShape).background(c.accent),
+                Modifier.size(32.dp).plate(CircleShape, c.accent, Pane.ACCENT),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Check, contentDescription = "Done", tint = c.onAccent, modifier = Modifier.size(20.dp))

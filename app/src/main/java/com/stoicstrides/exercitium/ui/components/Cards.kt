@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.plate
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +46,7 @@ fun ExCard(
 ) {
     val c = Ex.colors
     val shape = Ex.shapes.card
+    val glassy = LocalGlass.current != null
     if (Ex.family == ThemeFamily.CANDY_PINK) {
         Box(modifier.fillMaxWidth()) {
             Column(
@@ -50,16 +54,14 @@ fun ExCard(
                     .padding(top = if (title != null) 16.dp else 0.dp, bottom = 4.dp)
                     .fillMaxWidth()
                     .drawBehind {
-                        drawRoundRect(
+                        if (!glassy) drawRoundRect(
                             c.outline,
                             topLeft = Offset(0f, 4.dp.toPx()),
                             size = size,
                             cornerRadius = CornerRadius(24.dp.toPx()),
                         )
                     }
-                    .clip(shape)
-                    .background(c.surface)
-                    .border(Ex.shapes.cardBorder, c.outline, shape)
+                    .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
                     .padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = if (title != null) 26.dp else 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
@@ -68,9 +70,7 @@ fun ExCard(
                 Box(
                     Modifier
                         .padding(start = 16.dp)
-                        .clip(Ex.shapes.pill)
-                        .background(c.accent)
-                        .border(Ex.shapes.cardBorder, c.outline, Ex.shapes.pill)
+                        .plate(Ex.shapes.pill, c.accent, Pane.ACCENT, c.outline, Ex.shapes.cardBorder)
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
                     Text(title, style = Ex.type.label, color = c.onAccent)
@@ -81,11 +81,10 @@ fun ExCard(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(c.surface)
-                .border(Ex.shapes.cardBorder, c.outline, shape)
+                .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
                 .drawWithContent {
                     drawContent()
+                    if (glassy) return@drawWithContent
                     val inset = 5.dp.toPx()
                     drawRoundRect(
                         c.outline.copy(alpha = 0.55f),
@@ -113,7 +112,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = M
     Column(modifier.padding(top = 12.dp, bottom = 4.dp)) {
         Text(
             title,
-            style = if (candy) {
+            style = if (candy && LocalGlass.current == null) {
                 Ex.type.display.copy(shadow = Shadow(color = c.outline, offset = Offset(0f, 5f), blurRadius = 0f))
             } else {
                 Ex.type.display

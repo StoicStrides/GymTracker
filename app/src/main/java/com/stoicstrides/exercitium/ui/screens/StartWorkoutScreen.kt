@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.components.riseIn
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
@@ -98,6 +102,7 @@ private fun RoutineChoice(name: String, detail: String, enabled: Boolean, modifi
     val interaction = remember { MutableInteractionSource() }
     val scale by rememberPressScale(interaction, 0.97f)
     val shape = Ex.shapes.card
+    val glassy = LocalGlass.current != null
     Column(
         modifier
             .fillMaxWidth()
@@ -105,11 +110,9 @@ private fun RoutineChoice(name: String, detail: String, enabled: Boolean, modifi
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.5f
+                fade(if (enabled) 1f else 0.5f, glassy)
             }
-            .clip(shape)
-            .background(c.surface)
-            .border(Ex.shapes.cardBorder, c.outline, shape)
+            .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
             .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, role = Role.Button) {
                 Haptics.press(view)
                 onClick()

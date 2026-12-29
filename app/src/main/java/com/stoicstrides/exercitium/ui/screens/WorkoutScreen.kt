@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.LEFT_OPEN_MS
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.stoicstrides.exercitium.ui.theme.screenBackground
@@ -38,7 +42,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
+import com.stoicstrides.exercitium.ui.glass.DropdownMenu
 import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -549,7 +553,7 @@ private fun LeftOpenQuestion(ui: WorkoutUi, vm: WorkoutViewModel, onClose: () ->
     }
     val c = Ex.colors
     val day = LocalDate.ofEpochDay(ui.workout.epochDay).format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK))
-    androidx.compose.material3.AlertDialog(
+    com.stoicstrides.exercitium.ui.glass.AlertDialog(
         onDismissRequest = onClose,
         containerColor = c.surfaceRaised,
         title = { Text("Still open from $day", style = Ex.type.title, color = c.text) },
@@ -584,15 +588,13 @@ private fun ProgressLine(done: Int, total: Int) {
             Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(Ex.shapes.pill)
-                .background(c.accentSoft),
+                .plate(Ex.shapes.pill, c.accentSoft, Pane.RAISED),
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction)
-                    .clip(Ex.shapes.pill)
-                    .background(c.accent),
+                    .plate(Ex.shapes.pill, c.accent, Pane.ACCENT),
             )
         }
     }
@@ -620,6 +622,7 @@ private fun ExerciseBlock(
 ) {
     val c = Ex.colors
     val skipped = row.entry.status == ExerciseStatus.SKIPPED
+    val glassy = LocalGlass.current != null
     val anyDone = sets.any { it.isDone }
     var menuOpen by remember { mutableStateOf(false) }
     val shape = Ex.shapes.card
@@ -627,10 +630,8 @@ private fun ExerciseBlock(
     Column(
         modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = if (skipped) 0.55f else 1f }
-            .clip(shape)
-            .background(c.surface)
-            .border(Ex.shapes.cardBorder, c.outline, shape)
+            .graphicsLayer { fade(if (skipped) 0.55f else 1f, glassy) }
+            .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -771,9 +772,7 @@ internal fun SetRow(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clip(shape)
-            .background(if (set.isDone) c.accentSoft else c.surfaceRaised)
-            .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.outline, shape)
+            .plate(shape, if (set.isDone) c.accentSoft else c.surfaceRaised, if (set.isDone) Pane.RAISED else Pane.RAISED, if (selected) c.accent else c.outline, if (selected) 2.dp else 1.dp)
             .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -837,9 +836,7 @@ private fun TickCircle(done: Boolean, onToggle: () -> Unit) {
                     scaleX = pop.value
                     scaleY = pop.value
                 }
-                .clip(CircleShape)
-                .background(if (done) c.accent else c.surface)
-                .border(2.dp, if (done) c.accent else c.outline, CircleShape),
+                .plate(CircleShape, if (done) c.accent else c.surface, if (done) Pane.ACCENT else Pane.CARD, if (done) c.accent else c.outline, 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (done) Icon(Icons.Filled.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(20.dp))
@@ -867,7 +864,7 @@ private fun EditorPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(c.surface),
+            .plate(androidx.compose.ui.graphics.RectangleShape, c.surface, Pane.CARD),
     ) {
         HorizontalDivider(color = c.outline, thickness = Ex.shapes.cardBorder)
         AnimatedContent(
@@ -1038,7 +1035,7 @@ internal fun SkipReasonDialog(onDismiss: () -> Unit, onSkip: (String?) -> Unit) 
     val c = Ex.colors
     var choice by remember { mutableStateOf<String?>(null) }
     var own by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    com.stoicstrides.exercitium.ui.glass.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surfaceRaised,
         title = { Text("Why skip it?", style = Ex.type.title, color = c.text) },

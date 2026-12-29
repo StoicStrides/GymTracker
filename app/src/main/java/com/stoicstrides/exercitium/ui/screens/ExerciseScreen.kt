@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
+import com.stoicstrides.exercitium.ui.glass.DropdownMenu
 import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.Icon
 import com.stoicstrides.exercitium.ui.components.IconButton

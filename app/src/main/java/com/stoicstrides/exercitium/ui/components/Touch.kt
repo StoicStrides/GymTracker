@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.glass.fade
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -62,7 +64,7 @@ fun DropdownMenuItem(text: @Composable () -> Unit, onClick: () -> Unit) = androi
 )
 
 @Composable
-fun Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = androidx.compose.material3.Switch(
+fun Switch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = com.stoicstrides.exercitium.ui.glass.Switch(
     checked = checked,
     onCheckedChange = {
         Buzz.firm()
@@ -141,6 +143,7 @@ fun SwipeToDelete(onDelete: () -> Unit, shape: Shape, modifier: Modifier = Modif
 fun Modifier.riseIn(index: Int, key: Any? = Unit): Modifier = composed {
     if (Ex.reducedMotion) return@composed this
     val feel = Ex.feel
+    val glassy = LocalGlass.current != null
     val at = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         delay(index.coerceAtMost(8) * 32L)
@@ -148,7 +151,7 @@ fun Modifier.riseIn(index: Int, key: Any? = Unit): Modifier = composed {
     }
     graphicsLayer {
         val v = at.value
-        alpha = v.coerceIn(0f, 1f)
+        fade(v.coerceIn(0f, 1f), glassy)
         translationY = (1f - v) * 18.dp.toPx()
     }
 }

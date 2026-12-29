@@ -33,7 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
+import com.stoicstrides.exercitium.ui.glass.ModalBottomSheet
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -107,7 +109,7 @@ internal fun AlertsOffNote(timers: TimerController, settings: AppSettings, worko
     if (on || hidden) return
     val c = Ex.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceRaised).padding(start = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp).plate(RoundedCornerShape(12.dp), c.surfaceRaised, Pane.RAISED).padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Notifications are off, so rests end in silence.", style = Ex.type.bodySmall, color = c.text, modifier = Modifier.weight(1f))
@@ -133,7 +135,7 @@ fun TimerBar(timers: TimerController, onFinishStopwatch: () -> Unit) {
     if (countdown == null && stopwatch == null) return
     val now = rememberNow(countdown?.running == true || stopwatch?.running == true)
     val c = Ex.colors
-    Column(Modifier.fillMaxWidth().background(c.surfaceRaised)) {
+    Column(Modifier.fillMaxWidth().plate(androidx.compose.ui.graphics.RectangleShape, c.surfaceRaised, Pane.CARD)) {
         HorizontalDivider(color = c.outline, thickness = Ex.shapes.cardBorder)
         if (countdown != null) CountdownRow(countdown, now, timers)
         if (stopwatch != null) StopwatchRow(stopwatch, now, timers, onFinishStopwatch)
@@ -225,9 +227,7 @@ private fun PillButton(text: String, strong: Boolean = false, onClick: () -> Uni
                 scaleY = scale
             }
             .heightIn(min = 44.dp)
-            .clip(Ex.shapes.pill)
-            .background(if (strong) c.accent else c.surface)
-            .border(1.dp, if (strong) c.accent else c.outline, Ex.shapes.pill)
+            .plate(Ex.shapes.pill, if (strong) c.accent else c.surface, if (strong) Pane.ACCENT else Pane.CARD, if (strong) c.accent else c.outline, 1.dp)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 Haptics.tick(view)
                 onClick()

@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.fx.drop
+import com.stoicstrides.exercitium.ui.glass.plate
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -49,6 +53,7 @@ private const val DURATION_MS = 2600
 fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, onDone: () -> Unit) {
     val c = Ex.colors
     val reduced = Ex.reducedMotion
+    val glassy = LocalGlass.current != null
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         Buzz.sequence(
@@ -69,7 +74,7 @@ fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, 
         contentAlignment = Alignment.Center,
     ) {
         if (!reduced) {
-            Canvas(Modifier.fillMaxSize()) { draw(style, parts, t.value, palette, c.text, gold) }
+            Canvas(Modifier.fillMaxSize()) { draw(style, parts, t.value, palette, c.text, gold, glassy) }
         }
         // The card springs in quickly and fades at the end.
         val p = t.value
@@ -83,9 +88,7 @@ fun CelebrationOverlay(style: CelebrationStyle, title: String, detail: String?, 
                     scaleY = pop
                     alpha = fade.coerceIn(0f, 1f)
                 }
-                .clip(Ex.shapes.card)
-                .background(c.surfaceRaised)
-                .border(Ex.shapes.cardBorder, c.accent, Ex.shapes.card)
+                .plate(Ex.shapes.card, c.surfaceRaised, Pane.CARD, if (glassy) null else c.accent, Ex.shapes.cardBorder)
                 .padding(horizontal = 28.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -114,7 +117,7 @@ private class Particles(style: CelebrationStyle) {
     val e = FloatArray(n) { rnd.nextFloat() }
 }
 
-private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, palette: List<Color>, ink: Color, gold: Color) {
+private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, palette: List<Color>, ink: Color, gold: Color, glassy: Boolean) {
     val w = size.width
     val h = size.height
     val cx = w / 2
@@ -128,7 +131,10 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
             val speed = 0.9f + p.b[i] * 0.9f
             val x = cx + cos(ang) * speed * unit * t * 0.9f
             val y = cy + sin(ang) * speed * unit * t * 0.9f + 1.6f * unit * t * t
-            rotate(degrees = 720f * t * (p.d[i] - 0.5f) * 2, pivot = Offset(x, y)) {
+            if (glassy) {
+                val fall = sin(ang) * speed * 0.9f + 3.2f * t
+                drop(Offset(x, y), unit * (0.011f + p.e[i] * 0.013f), palette[i % 4], endFade, cos(ang) * speed * 400f, fall * 400f)
+            } else rotate(degrees = 720f * t * (p.d[i] - 0.5f) * 2, pivot = Offset(x, y)) {
                 drawRect(palette[i % 4].copy(alpha = endFade), Offset(x - 6f, y - 3f), Size(12f + p.e[i] * 8f, 7f))
             }
         }
@@ -160,8 +166,10 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
             val x = p.b[i] * w + sin(local * 9f + i) * unit * 0.02f
             val y = h * (1.05f - local * 0.85f)
             if (local < popAt) {
-                drawCircle(palette[i % 3].copy(alpha = 0.7f), radius = r, center = Offset(x, y), style = Stroke(5f))
-                drawCircle(Color.White.copy(alpha = 0.7f), radius = r * 0.25f, center = Offset(x - r * 0.35f, y - r * 0.35f))
+                if (glassy) drop(Offset(x, y), r, palette[i % 3], 0.95f) else {
+                    drawCircle(palette[i % 3].copy(alpha = 0.7f), radius = r, center = Offset(x, y), style = Stroke(5f))
+                    drawCircle(Color.White.copy(alpha = 0.7f), radius = r * 0.25f, center = Offset(x - r * 0.35f, y - r * 0.35f))
+                }
             } else {
                 val q = (local - popAt) / (1f - popAt)
                 drawCircle(palette[i % 3].copy(alpha = 1f - q), radius = r * (1f + q * 1.2f), center = Offset(x, y), style = Stroke(3f * (1f - q) + 1f))
@@ -181,7 +189,7 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
                     val sp = 0.35f + p.b[i] * 0.5f
                     val x = cx + cos(ang) * sp * unit * q
                     val y = cy - unit * 0.32f + sin(ang) * sp * unit * q + 0.9f * unit * q * q
-                    drawCircle(gold.copy(alpha = (1f - q) * endFade), radius = 3f + p.d[i] * 5f, center = Offset(x, y))
+                    if (glassy) drop(Offset(x, y), 5f + p.d[i] * 9f, gold, (1f - q) * endFade) else drawCircle(gold.copy(alpha = (1f - q) * endFade), radius = 3f + p.d[i] * 5f, center = Offset(x, y))
                 }
             }
         }

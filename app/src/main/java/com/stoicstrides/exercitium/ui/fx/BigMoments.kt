@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium.ui.fx
 
+import com.stoicstrides.exercitium.ui.glass.glass
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.LocalGlass
+import com.stoicstrides.exercitium.ui.glass.GlassRoom
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +78,7 @@ private class Plate(val label: TextLayoutResult, val y: Float, val h: Float, val
 @Composable
 fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
     val c = Ex.colors
+    val room = LocalGlass.current
     val family = Ex.family
     val candy = family == ThemeFamily.CANDY_PINK
     val view = LocalView.current
@@ -88,7 +93,7 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
     val lights = c.showGlow(family)
     val shades = if (candy) listOf(0.45f, 0.65f, 0.32f).map { lerp(c.accent, Color.White, it) } else listOf(c.accentSoft, lerp(c.accentSoft, Color.Black, 0.14f), lerp(c.accentSoft, Color.White, 0.06f))
     val plateText = if (candy) c.onSelection else c.text
-    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, Color(0xFFEADBC0))) }
+    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, Color(0xFFEADBC0)), room != null) }
 
     BoxWithConstraints(
         Modifier
@@ -148,7 +153,7 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
         }
         DisposableEffect(Unit) { onDispose { Buzz.stopAll() } }
 
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = minOf(seg(t, 0f, 0.2f), 1 - seg(t, hit + 2.4f, end)) }.background(backdrop))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = minOf(seg(t, 0f, 0.2f), 1 - seg(t, hit + 2.4f, end)) }.then(if (room != null) Modifier.screenBackground().background(backdrop.copy(alpha = 0.5f)) else Modifier.background(backdrop)))
         Canvas(
             Modifier.fillMaxSize().graphicsLayer {
                 val s = jolt(t - hit, 14f) + plates.dropLast(1).sumOf { jolt(t - it.lands, 2.6f).toDouble() }.toFloat()
@@ -172,7 +177,7 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
                     lights,
                 )
             }
-            plates.forEachIndexed { i, p -> drawPlate(p, i, plates, t, hit, out, candy, if (p.top) gold else shades[i % 3], if (p.top) c.onGold(family) else plateText) }
+            plates.forEachIndexed { i, p -> drawPlate(room, p, i, plates, t, hit, out, candy || room != null, if (p.top) gold else if (room != null) c.accent else shades[i % 3], if (p.top) c.onGold(family) else if (room != null) c.onAccent else plateText) }
             with(sparks) { draw() }
         }
         Column(
@@ -195,7 +200,7 @@ fun StackDrop(drop: PlateDrop, detail: String, onDone: () -> Unit) {
     }
 }
 
-private fun DrawScope.drawPlate(p: Plate, i: Int, all: List<Plate>, t: Float, hit: Float, out: Float, candy: Boolean, fill: Color, text: Color) {
+private fun DrawScope.drawPlate(room: GlassRoom?, p: Plate, i: Int, all: List<Plate>, t: Float, hit: Float, out: Float, candy: Boolean, fill: Color, text: Color) {
     // Falling with real gravity, so it's quickest as it lands.
     val s = (t - p.lands + 0.3f) / 0.3f
     if (s < 0f) return
@@ -221,11 +226,12 @@ private fun DrawScope.drawPlate(p: Plate, i: Int, all: List<Plate>, t: Float, hi
     val top = y.dp.toPx() + p.h.dp.toPx() - h
     val corner = CornerRadius(if (candy) h / 2 else 9.dp.toPx())
     val shape = Path().apply { addRoundRect(RoundRect(x, top, x + w, top + h, corner)) }
-    val brush = if (p.top) Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.55f), fill, lerp(fill, Color.Black, if (candy) 0.06f else 0.32f)), top, top + h) else Brush.verticalGradient(listOf(fill, fill))
-    drawPath(shape, brush)
+    if (room != null) {
+        glass(room, Offset.Zero, Offset(x, top), Size(w, h), if (p.top) h / 2 else 12.dp.toPx().coerceAtMost(h / 2), fill, if (p.top) Pane.SOLID else Pane.ACCENT, press = (1f - sy).coerceIn(0f, 1f) * 2f)
+    } else drawPath(shape, if (p.top) Brush.verticalGradient(listOf(lerp(fill, Color.White, 0.55f), fill, lerp(fill, Color.Black, if (candy) 0.06f else 0.32f)), top, top + h) else Brush.verticalGradient(listOf(fill, fill)))
     clipPath(shape) {
-        drawRect(Color.White.copy(alpha = 0.16f), Offset(x, top), Size(w, 3.dp.toPx()))
-        drawRect(Color.Black.copy(alpha = 0.2f), Offset(x, top + h - 5.dp.toPx()), Size(w, 5.dp.toPx()))
+        if (room == null) drawRect(Color.White.copy(alpha = 0.16f), Offset(x, top), Size(w, 3.dp.toPx()))
+        if (room == null) drawRect(Color.Black.copy(alpha = 0.2f), Offset(x, top + h - 5.dp.toPx()), Size(w, 5.dp.toPx()))
         if (p.top && t > hit) {
             // A glint running across the gold.
             val gx = x - 120.dp.toPx() + ((t - hit) * 420).dp.toPx() % 700.dp.toPx()
@@ -247,6 +253,7 @@ data class WorkoutTotal(val title: String, val lead: String, val amount: Int, va
 @Composable
 fun TotalLifted(total: WorkoutTotal, onDone: () -> Unit) {
     val c = Ex.colors
+    val room = LocalGlass.current
     val family = Ex.family
     val candy = family == ThemeFamily.CANDY_PINK
     val view = LocalView.current
@@ -254,7 +261,7 @@ fun TotalLifted(total: WorkoutTotal, onDone: () -> Unit) {
     val done by rememberUpdatedState(onDone)
     val lights = c.pageGlow(family)
     val gold = c.gold(family)
-    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, c.text)) }
+    val sparks = remember { Sparks(candy, if (candy) listOf(Color.White, gold, lerp(c.accent, Color.White, 0.45f), c.accent) else listOf(gold, Color(0xFFFFE7A0), c.accent, c.text), room != null) }
     val hit = 2.8f
     val end = hit + 3.4f
     // The moments the count moves on: slow, then quicker and quicker.

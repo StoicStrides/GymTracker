@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.glass.Pane
+import com.stoicstrides.exercitium.ui.glass.plate
 import com.stoicstrides.exercitium.ui.theme.screenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import com.stoicstrides.exercitium.ui.glass.AlertDialog
+import com.stoicstrides.exercitium.ui.glass.DropdownMenu
 import com.stoicstrides.exercitium.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
@@ -142,7 +144,7 @@ fun RoutineEditorScreen(
                 )
             }
         }
-        Column(Modifier.fillMaxWidth().background(c.surface)) {
+        Column(Modifier.fillMaxWidth().plate(androidx.compose.ui.graphics.RectangleShape, c.surface, Pane.CARD)) {
             HorizontalDivider(color = c.outline, thickness = Ex.shapes.cardBorder)
             val activeWorkout = active
             ExButton(
@@ -231,9 +233,7 @@ private fun RoutineItemRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(c.surface)
-            .border(Ex.shapes.cardBorder, c.outline, shape)
+            .plate(shape, c.surface, Pane.CARD, c.outline, Ex.shapes.cardBorder)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -18,24 +18,27 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
  * How things move in each theme. Dark academia is weighty: things sink and settle.
  * Candy pink is jelly: things squash, overshoot and wobble back.
  */
-class Feel(val bouncy: Boolean) {
+class Feel(candy: Boolean, val glass: Boolean = false) {
+    /** Glass is a liquid that has only just set, so in either theme it gives, overshoots and gathers itself again. */
+    val bouncy: Boolean = candy || glass
+
     /** Buttons sinking and coming back. */
-    val press: SpringSpec<Float> = if (bouncy) spring(0.36f, 620f) else spring(0.62f, 760f)
+    val press: SpringSpec<Float> = if (glass) spring(0.42f, 480f) else if (bouncy) spring(0.36f, 620f) else spring(0.62f, 760f)
     /** How small a pressed button gets, as a share of its usual dip. */
-    val dip: Float = if (bouncy) 1.7f else 1f
+    val dip: Float = if (glass) 1.35f else if (bouncy) 1.7f else 1f
 
     /** Things arriving: cards, days, points on a graph. */
-    fun <T> settle(): SpringSpec<T> = if (bouncy) spring(0.52f, 380f) else spring(0.8f, 300f)
+    fun <T> settle(): SpringSpec<T> = if (glass) spring(0.6f, 300f) else if (bouncy) spring(0.52f, 380f) else spring(0.8f, 300f)
 
     /** Things following a finger or a value: plates, pins, dials. */
-    fun <T> snap(): SpringSpec<T> = if (bouncy) spring(0.5f, 700f) else spring(0.72f, 700f)
+    fun <T> snap(): SpringSpec<T> = if (glass) spring(0.56f, 520f) else if (bouncy) spring(0.5f, 700f) else spring(0.72f, 700f)
 
     /** Pages and panels sliding. */
-    fun <T> slide(): SpringSpec<T> = if (bouncy) spring(0.74f, 420f) else spring(0.9f, 420f)
+    fun <T> slide(): SpringSpec<T> = if (glass) spring(0.8f, 360f) else if (bouncy) spring(0.74f, 420f) else spring(0.9f, 420f)
 
     /** The timer ring's own spring: stiffness and drag. */
-    val ringStiffness = if (bouncy) 210f else 110f
-    val ringDrag = if (bouncy) 15f else 19f
+    val ringStiffness = if (glass) 130f else if (bouncy) 210f else 110f
+    val ringDrag = if (glass) 10.5f else if (bouncy) 15f else 19f
 }
 
 val LocalFeel = staticCompositionLocalOf { Feel(false) }

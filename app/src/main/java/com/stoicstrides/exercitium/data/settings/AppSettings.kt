@@ -83,6 +83,8 @@ data class AppSettings(
     val vibration: VibrationLevel? = null,
     /** Added weights taken off an exercise's stack or dial, and when. Lifting one again brings it back. */
     val removedWeights: Map<String, Long> = emptyMap(),
+    /** Every panel and button as liquid glass, in whichever theme is on. */
+    val glass: Boolean = false,
 ) {
     private fun weightKey(exerciseId: Long, kg: Double) = "$exerciseId:" + String.format(java.util.Locale.ROOT, "%.2f", kg)
     fun weightRemovedAt(exerciseId: Long, kg: Double): Long? = removedWeights[weightKey(exerciseId, kg)]

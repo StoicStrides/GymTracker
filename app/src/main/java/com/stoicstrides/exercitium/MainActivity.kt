@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.ui.glass.GlassHouse
+import com.stoicstrides.exercitium.ui.glass.glassPossible
+import com.stoicstrides.exercitium.ui.glass.forGlass
 import com.stoicstrides.exercitium.data.StorageTrouble
 import kotlinx.coroutines.flow.catch
 import android.content.Intent
@@ -85,11 +88,13 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                     onDispose {}
                 }
+                val glassy = settings.glass && glassPossible
                 ExercitiumTheme(
                     family = settings.themeFamily,
-                    colors = colors,
+                    colors = if (glassy) colors.forGlass() else colors,
                     reducedMotion = reducedMotion,
                     pattern = settings.candyPattern,
+                    glass = glassy,
                 ) {
                     // During a workout (if allowed in Settings) the app can show over the lock screen,
                     // and then shows only that workout.
@@ -98,14 +103,14 @@ class MainActivity : ComponentActivity() {
                     }.collectAsStateWithLifecycle(null)
                     val showOnLock = settings.showOnLockScreen && active != null
                     androidx.compose.runtime.LaunchedEffect(showOnLock) { setShowWhenLocked(showOnLock) }
-                    AppRoot(
+                    GlassHouse(glassy) { AppRoot(
                         lockedWorkoutId = if (keyguardLocked && showOnLock) active?.id else null,
                         onLeaveLocked = { moveTaskToBack(true) },
                         vm = vm,
                         settings = settings,
                         openWorkoutRequest = openWorkoutRequest,
                         onOpenWorkoutHandled = { openWorkoutRequest = null },
-                    )
+                    ) }
                 }
             }
         }
