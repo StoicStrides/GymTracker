@@ -16,6 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.Canvas as Easel
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -30,6 +34,7 @@ import com.stoicstrides.exercitium.ui.theme.ExColors
 import kotlin.math.PI
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -272,6 +277,35 @@ fun DrawScope.bow(at: Offset, s: Float, open: Float, t: Float, satin: Satin, alp
     )
 }
 
+/**
+ * Small bows, painted as a picture first and then shown. Drawn straight by the graphics chip, dozens of small
+ * overlapping curves a frame were enough to bring down Android 16's emulator.
+ */
+class BowPainter {
+    // Two, taken in turn, so one is never being painted while it's still being shown.
+    private val sheets = arrayOfNulls<ImageBitmap>(2)
+    private var turn = 0
+    private var last: List<Any>? = null
+    private val scope = CanvasDrawScope()
+
+    fun DrawScope.paint(at: Offset, s: Float, open: Float, t: Float, satin: Satin, tails: Float = 1f) {
+        if (s < 1f) return
+        val w = ceil(s * 2.5f).toInt() + 2
+        val h = ceil(s * 2.1f).toInt() + 2
+        val knot = Offset(w / 2f, s * 0.8f + 1f)
+        val want = listOf<Any>(w, h, open, t, satin, tails)
+        if (want != last) {
+            turn = 1 - turn
+            val sheet = sheets[turn]?.takeIf { it.width == w && it.height == h } ?: ImageBitmap(w, h).also { sheets[turn] = it }
+            val canvas = Easel(sheet)
+            canvas.nativeCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            scope.draw(this, layoutDirection, canvas, Size(w.toFloat(), h.toFloat())) { bow(knot, s, open, t, satin, tails = tails) }
+            last = want
+        }
+        drawImage(sheets[turn]!!, at - knot)
+    }
+}
+
 /** A length of ribbon hanging from [top] to [bottom]. [sway] is how far it swings at the end. Gives where the end is. */
 fun DrawScope.hanging(x: Float, top: Float, bottom: Float, width: Float, sway: Float, t: Float, speed: Float, satin: Satin): Offset {
     fun at(y: Float) = x + sin(t * speed - (y - top) / 80.dp.toPx()) * sway * ((y - top) / (bottom - top).coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -314,11 +348,12 @@ fun SceneOrnament(modifier: Modifier = Modifier) {
     val c = Ex.colors
     if (Ex.family == ThemeFamily.RIBBON) {
         val satin = remember(c) { Satin(c) }
+        val painter = remember { BowPainter() }
         Row(modifier) {
             Canvas(Modifier.padding(vertical = 3.dp).width(76.dp).height(18.dp)) {
                 val y = size.height * 0.42f
                 drawLine(c.outline, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                bow(Offset(size.width / 2, y), 13.dp.toPx(), 1f, 0f, satin, tails = 0.7f)
+                with(painter) { paint(Offset(size.width / 2, y), 13.dp.toPx(), 1f, 0f, satin, tails = 0.7f) }
             }
         }
     } else {
@@ -335,7 +370,7 @@ fun SceneOrnament(modifier: Modifier = Modifier) {
 }
 
 /** A gym day: a light in the water, or a little bow tied under the date. */
-fun DrawScope.gymDay(family: ThemeFamily, c: ExColors, satin: Satin?) {
+fun DrawScope.gymDay(family: ThemeFamily, c: ExColors, satin: Satin?, painter: BowPainter) {
     val r = size.minDimension / 2
     if (family == ThemeFamily.ABYSS) {
         val light = if (c.isDark) c.accent else lerp(c.accent, Color(0xFF39B7C9), 0.35f)
@@ -343,7 +378,7 @@ fun DrawScope.gymDay(family: ThemeFamily, c: ExColors, satin: Satin?) {
         drawCircle(light, r * 0.78f, alpha = 0.9f, style = Stroke(1.2.dp.toPx()))
     } else {
         drawCircle(c.accentSoft, r * 0.96f)
-        bow(Offset(center.x, center.y + r * 0.72f), r * 0.44f, 1f, 0f, satin ?: Satin(c), tails = 0.55f)
+        if (satin != null) with(painter) { paint(Offset(center.x, center.y + r * 0.72f), r * 0.44f, 1f, 0f, satin, tails = 0.55f) }
     }
 }
 

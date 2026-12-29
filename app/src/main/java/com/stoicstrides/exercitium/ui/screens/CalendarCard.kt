@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.screens
 
+import com.stoicstrides.exercitium.ui.scene.BowPainter
 import androidx.compose.ui.draw.drawBehind
 import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import com.stoicstrides.exercitium.ui.scene.gymDay
@@ -258,6 +259,7 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
     val press by rememberPressScale(interaction, 0.86f)
     val family = Ex.family
     val scene = family == ThemeFamily.ABYSS || family == ThemeFamily.RIBBON
+    val bows = remember { BowPainter() }
     val satin = remember(c) { if (family == ThemeFamily.RIBBON) Satin(c) else null }
     Box(
         Modifier
@@ -270,7 +272,7 @@ private fun DayCell(day: Int, trained: Boolean, isToday: Boolean, future: Boolea
             .padding(3.dp)
             .fillMaxWidth()
             .aspectRatio(1f)
-            .then(if (trained && scene) Modifier.drawBehind { gymDay(family, c, satin) } else Modifier)
+            .then(if (trained && scene) Modifier.drawBehind { gymDay(family, c, satin, bows) } else Modifier)
             .plate(CircleShape, if (trained && !scene) c.accent else androidx.compose.ui.graphics.Color.Transparent, if (trained) Pane.ACCENT else Pane.RAISED)
             .then(if (isToday && !trained) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), enabled = !future, onClick = onClick),

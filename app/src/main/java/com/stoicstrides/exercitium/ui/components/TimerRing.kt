@@ -4,7 +4,7 @@ import com.stoicstrides.exercitium.ui.scene.water
 import com.stoicstrides.exercitium.ui.scene.satinArc
 import com.stoicstrides.exercitium.ui.scene.rememberSway
 import com.stoicstrides.exercitium.ui.scene.pearl
-import com.stoicstrides.exercitium.ui.scene.bow
+import com.stoicstrides.exercitium.ui.scene.BowPainter
 import com.stoicstrides.exercitium.ui.scene.Satin
 import com.stoicstrides.exercitium.ui.glass.notes
 import com.stoicstrides.exercitium.ui.glass.glassTube
@@ -152,6 +152,7 @@ fun TimerRing(
     val silk = family == ThemeFamily.RIBBON
     val sway = rememberSway(sea || silk)
     val satin = remember(c) { Satin(c) }
+    val bows = remember { BowPainter() }
     val handle by animateFloatAsState(if (rest != null) 1f else 0f, if (reduced) snap() else feel.settle(), label = "handle")
 
     val kick = remember { Animatable(1f) }
@@ -284,7 +285,7 @@ fun TimerRing(
                     if (!silk) drawLine(c.gold(family), Offset(center.x, center.y - outer), Offset(center.x, center.y - outer + 11.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
                 }
                 // Tied when you're ready to lift. It comes undone for the rest, and ties itself again as the rest runs down.
-                if (silk) bow(Offset(center.x, center.y - radius), radius * 0.32f, if (restNow != null) (1f - f).coerceIn(0.04f, 1f) else 1f, sway.floatValue, satin, tails = 0.62f)
+                if (silk) with(bows) { paint(Offset(center.x, center.y - radius), radius * 0.32f, if (restNow != null) (1f - f).coerceIn(0.04f, 1f) else 1f, sway.floatValue, satin, tails = 0.62f) }
                 if (handle > 0.01f) rotate(f * 360f) {
                     val h = Offset(center.x, center.y - radius)
                     val s = handle * (if (turning) 1.18f else 1f)
