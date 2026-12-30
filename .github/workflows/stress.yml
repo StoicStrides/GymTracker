@@ -11,6 +11,9 @@ on:
       looks:
         description: Themes to look at, in order
         default: ''
+      gpu:
+        description: The emulator's graphics engine
+        default: swiftshader_indirect
       attack:
         description: Run the attacks as well
         type: boolean
@@ -81,7 +84,7 @@ jobs:
           yes | "$SDK/sdkmanager" --install platform-tools emulator "system-images;android-${{ matrix.api }};google_apis;x86_64" > /tmp/sdk.log 2>&1 || tail -5 /tmp/sdk.log
           echo no | "$SDK/avdmanager" create avd -n t -d pixel_6 -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --force
           echo "disk.dataPartition.size=4G" >> "$ANDROID_AVD_HOME/t.avd/config.ini"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 3 > /tmp/emu.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -gpu ${{ inputs.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 3 > /tmp/emu.log 2>&1 &
       - name: Every theme, plain and glass
         env:
           LOOKS: ${{ inputs.looks }}
