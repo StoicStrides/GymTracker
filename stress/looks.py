@@ -43,6 +43,11 @@ sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 # Movement on, since that's what's being looked at.
 sh("settings put global animator_duration_scale 1; settings put global window_animation_scale 1; settings put global transition_animation_scale 1")
 clear_log()
+# The first launch makes the database, which can take a while on a slow machine.
+launch()
+for _ in range(20):
+    if rows("select count(*) from sets")[0][0] != "error": break
+    time.sleep(4)
 glass_on = False
 THEMES = (os.environ.get("LOOKS") or "Dark academia,Candy pink,Abyss,Ribbon,Lava,Toadstool,Sorbet").split(",")
 
@@ -85,6 +90,9 @@ for glass in (False, True):
         except Exception as e:
             result(name, False, repr(e))
         alive(name)
+        if crashes(): result(f"{name}: no crash", False, str(crashes())[:1500])
+        slow = sh("logcat -d | grep -E 'ANR in|Input dispatching timed out|am_kill|has died' | grep -i exercitium | tail -3")
+        if slow: print("NOTE", name, slow[:600], flush=True)
 # Renaming, the colour boxes, and the app icon that follows the colours.
 try:
     launch(); tap("Settings"); time.sleep(1); tap("Storm"); time.sleep(1)
