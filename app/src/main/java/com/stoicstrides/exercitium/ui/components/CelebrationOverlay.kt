@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.components
 
+import com.stoicstrides.exercitium.ui.fx.Stamp
 import com.stoicstrides.exercitium.ui.scene.risingLights
 import com.stoicstrides.exercitium.ui.scene.bigBow
 import com.stoicstrides.exercitium.ui.scene.Satin
@@ -156,7 +157,7 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
                 val ang = (i.toFloat() / p.n) * 2 * PI.toFloat() + p.a[i] * 0.3f
                 val dist = unit * (0.12f + 0.45f * easeOut(t)) * (0.7f + p.b[i] * 0.5f)
                 val s = unit * 0.045f * (0.6f + p.d[i]) * (if (t < 0.15f) t / 0.15f else 1f)
-                drawPath(heart(cx + cos(ang) * dist, cy + sin(ang) * dist, s), palette[i % 2].copy(alpha = endFade))
+                with(HEART) { stamp(Offset(cx + cos(ang) * dist, cy + sin(ang) * dist), s, palette[i % 2], endFade) }
             }
         }
         CelebrationStyle.SPARKLES -> for (i in 0 until p.n) {
@@ -166,7 +167,7 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
             val twinkle = sin(local * PI.toFloat())
             val x = p.b[i] * w
             val y = p.d[i] * h * 0.9f + local * unit * 0.08f
-            drawPath(sparkle(x, y, unit * 0.035f * (0.5f + p.e[i]) * twinkle), palette[(i % 3) + if (i % 5 == 0) 1 else 0].copy(alpha = twinkle * endFade))
+            with(SPARKLE) { stamp(Offset(x, y), unit * 0.035f * (0.5f + p.e[i]) * twinkle, palette[(i % 3) + if (i % 5 == 0) 1 else 0], twinkle * endFade) }
         }
         CelebrationStyle.BUBBLES -> for (i in 0 until p.n) {
             val start = p.a[i] * 0.45f
@@ -218,7 +219,7 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
                 }
                 if (i < shown) {
                     val tw = 0.8f + 0.2f * sin(t * 20f + i)
-                    drawPath(sparkle(pts[i].x, pts[i].y, unit * 0.03f * tw), gold.copy(alpha = endFade))
+                    with(SPARKLE) { stamp(pts[i], unit * 0.03f * tw, gold, endFade) }
                 }
             }
         }
@@ -239,6 +240,9 @@ private fun DrawScope.draw(style: CelebrationStyle, p: Particles, t: Float, pale
 }
 
 private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x)
+
+private val HEART = Stamp(1.1f) { heart(0f, 0f, it) }
+private val SPARKLE = Stamp(1.02f) { sparkle(0f, 0f, it) }
 
 private fun heart(cx: Float, cy: Float, s: Float) = Path().apply {
     moveTo(cx, cy + 0.34f * s * 2)

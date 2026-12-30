@@ -84,34 +84,40 @@ class Sparks(private val family: ThemeFamily, private val colors: List<Color>, p
         }) {
             when (b.shape) {
                 Shape.PAPER -> drawRect(b.color, Offset(-r * 0.45f, -r * 0.8f), Size(r * 0.9f, r * 1.6f), alpha)
-                Shape.LEAF -> drawPath(leaf(r), b.color, alpha)
-                Shape.HEART -> drawPath(heart(r), b.color, alpha)
-                else -> drawPath(star(r), b.color, alpha)
+                Shape.LEAF -> with(LEAF) { stamp(Offset.Zero, r, b.color, alpha) }
+                Shape.HEART -> with(HEART) { stamp(Offset.Zero, r, b.color, alpha) }
+                else -> with(STAR) { stamp(Offset.Zero, r, b.color, alpha) }
             }
         }
     }
 
-    private fun leaf(r: Float) = Path().apply {
-        moveTo(0f, -r * 1.2f)
-        quadraticTo(r, 0f, 0f, r * 1.2f)
-        quadraticTo(-r, 0f, 0f, -r * 1.2f)
-        close()
-    }
+    private companion object {
+        val LEAF = Stamp(1.25f) { leaf(it) }
+        val HEART = Stamp(1.35f) { heart(it) }
+        val STAR = Stamp(1.35f) { star(it) }
 
-    private fun heart(r: Float) = Path().apply {
-        moveTo(0f, r)
-        cubicTo(-r * 1.7f, -r * 0.2f, -r * 0.8f, -r * 1.3f, 0f, -r * 0.4f)
-        cubicTo(r * 0.8f, -r * 1.3f, r * 1.7f, -r * 0.2f, 0f, r)
-        close()
-    }
-
-    private fun star(r: Float) = Path().apply {
-        moveTo(0f, -r * 1.3f)
-        for (i in 0 until 4) {
-            val a = i * PI.toFloat() / 2
-            quadraticTo(sin(a + 0.785f) * r * 0.22f, -cos(a + 0.785f) * r * 0.22f, sin(a + 1.5708f) * r * 1.3f, -cos(a + 1.5708f) * r * 1.3f)
+        private fun leaf(r: Float) = Path().apply {
+            moveTo(0f, -r * 1.2f)
+            quadraticTo(r, 0f, 0f, r * 1.2f)
+            quadraticTo(-r, 0f, 0f, -r * 1.2f)
+            close()
         }
-        close()
+
+        private fun heart(r: Float) = Path().apply {
+            moveTo(0f, r)
+            cubicTo(-r * 1.7f, -r * 0.2f, -r * 0.8f, -r * 1.3f, 0f, -r * 0.4f)
+            cubicTo(r * 0.8f, -r * 1.3f, r * 1.7f, -r * 0.2f, 0f, r)
+            close()
+        }
+
+        private fun star(r: Float) = Path().apply {
+            moveTo(0f, -r * 1.3f)
+            for (i in 0 until 4) {
+                val a = i * PI.toFloat() / 2
+                quadraticTo(sin(a + 0.785f) * r * 0.22f, -cos(a + 0.785f) * r * 0.22f, sin(a + 1.5708f) * r * 1.3f, -cos(a + 1.5708f) * r * 1.3f)
+            }
+            close()
+        }
     }
 }
 
