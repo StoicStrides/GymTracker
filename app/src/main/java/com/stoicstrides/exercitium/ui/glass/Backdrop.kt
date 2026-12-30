@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.glass
 
+import com.stoicstrides.exercitium.ui.theme.ColorRole
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -47,8 +48,15 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** The theme's colours, changed only where glass needs it: quieter words a little stronger, and white on the accent. */
-fun ExColors.forGlass(): ExColors = copy(onAccent = Color.White, textMuted = lerp(textMuted, text, if (isDark) 0.35f else 0.6f), icon = lerp(icon, text, 0.5f))
+/**
+ * The theme's colours, changed only where glass needs it: quieter words a little stronger, and white on the accent.
+ * A colour the person picked themselves ([chosen]) is left exactly as they picked it.
+ */
+fun ExColors.forGlass(chosen: Set<ColorRole> = emptySet()): ExColors = copy(
+    onAccent = Color.White,
+    textMuted = if (ColorRole.TEXT_MUTED in chosen) textMuted else lerp(textMuted, text, if (isDark) 0.35f else 0.6f),
+    icon = if (ColorRole.ICON in chosen) icon else lerp(icon, text, 0.5f),
+)
 
 /**
  * Everything in [content] can be glass, over a background made for it. The page is built the same way

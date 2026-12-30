@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backgrounds of the app icons that follow colours picked in the app. -->
+<resources>
+    <color name="icon_dark_red">#180A0B</color>
+    <color name="icon_light_red">#FDE9E7</color>
+    <color name="icon_dark_ember">#190A08</color>
+    <color name="icon_light_ember">#FFE8E2</color>
+    <color name="icon_dark_orange">#190F09</color>
+    <color name="icon_light_orange">#FFF1E4</color>
+    <color name="icon_dark_gold">#16120A</color>
+    <color name="icon_light_gold">#FAF5E7</color>
+    <color name="icon_dark_yellow">#19150B</color>
+    <color name="icon_light_yellow">#FFFBE8</color>
+    <color name="icon_dark_lime">#12170B</color>
+    <color name="icon_light_lime">#F3FFE8</color>
+    <color name="icon_dark_green">#0C130D</color>
+    <color name="icon_light_green">#E8F7EB</color>
+    <color name="icon_dark_mint">#0A1512</color>
+    <color name="icon_light_mint">#E6FAF4</color>
+    <color name="icon_dark_cyan">#0A1417</color>
+    <color name="icon_light_cyan">#E5FAFD</color>
+    <color name="icon_dark_blue">#0D1018</color>
+    <color name="icon_light_blue">#EAF3FF</color>
+    <color name="icon_dark_indigo">#0F0D18</color>
+    <color name="icon_light_indigo">#EDECFF</color>
+    <color name="icon_dark_violet">#130C18</color>
+    <color name="icon_light_violet">#F4EBFF</color>
+    <color name="icon_dark_magenta">#170B16</color>
+    <color name="icon_light_magenta">#FBE9FA</color>
+    <color name="icon_dark_pink">#190A12</color>
+    <color name="icon_light_pink">#FFE8F4</color>
+    <color name="icon_dark_blush">#191114</color>
+    <color name="icon_light_blush">#FEF5F8</color>
+    <color name="icon_dark_cream">#181514</color>
+    <color name="icon_light_cream">#FEFCF7</color>
+    <color name="icon_dark_silver">#151416</color>
+    <color name="icon_light_silver">#F8F9FB</color>
+</resources>

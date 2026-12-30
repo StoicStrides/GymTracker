@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium.ui.theme
 
+import com.stoicstrides.exercitium.data.settings.ReadyTheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -180,6 +181,19 @@ object Palettes {
             base.copy(accent = accent, onAccent = onAccent, accentSoft = soft, selection = accent, onSelection = onAccent)
         } else {
             base.copy(accent = accent, onAccent = onAccent, accentSoft = soft)
+        }
+    }
+
+    private val made = HashMap<ReadyTheme, ExColors>()
+
+    fun of(theme: ReadyTheme): ExColors = synchronized(made) {
+        made.getOrPut(theme) {
+            val h = theme.colours.split(' ').map { parseHex(it)!! }
+            of(theme.style, theme.dark).copy(
+                background = h[0], surface = h[1], surfaceRaised = h[2], outline = h[3], text = h[4], textMuted = h[5], icon = h[6],
+                accent = h[7], onAccent = h[8], accentSoft = lerp(h[0], h[7], if (theme.dark) 0.28f else 0.2f),
+                selection = h[9], onSelection = h[10], danger = h[11], isDark = theme.dark,
+            )
         }
     }
 

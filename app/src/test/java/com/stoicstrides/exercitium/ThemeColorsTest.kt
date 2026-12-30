@@ -1,5 +1,7 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.data.settings.ReadyTheme
+import com.stoicstrides.exercitium.data.settings.DarkModePref
 import androidx.compose.ui.graphics.lerp
 import com.stoicstrides.exercitium.data.settings.CandyPattern
 import com.stoicstrides.exercitium.ui.glass.forWhite
@@ -96,7 +98,7 @@ class ThemeColorsTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class ReadabilityTest {
-    private fun looks() = ThemeFamily.entries.flatMap { f -> listOf(false, true).map { f to Palettes.of(f, it) } }
+    private fun looks() = ThemeFamily.entries.flatMap { f -> listOf(false, true).map { f to Palettes.of(f, it) } } + ReadyTheme.entries.map { it.style to Palettes.of(it) }
 
     @Test
     fun everyThemeReadsWell() = looks().forEach { (f, c) ->
@@ -115,6 +117,7 @@ class ReadabilityTest {
     @Test
     fun glassReadsWellWhateverIsBehindIt() = looks().forEach { (f, plain) ->
         val c = plain.forGlass()
+        var low = 99.0
         for (pattern in CandyPattern.entries.take(if (f == ThemeFamily.CANDY_PINK) 8 else 1)) {
             val w = 411
             val picture = backdrop(c, f, pattern, w, 891, 1f)
@@ -122,8 +125,9 @@ class ReadabilityTest {
             val small = android.graphics.Bitmap.createScaledBitmap(picture, 41, 89, true)
             for (y in 0 until 89) for (x in 0 until 41) {
                 val behind = Color(small.getPixel(x, y))
+                low = minOf(low, ThemeColors.contrast(c.textMuted, behind))
                 val panel = lerp(behind, c.surface, if (c.isDark) Pane.CARD.dark else Pane.CARD.light)
-                val name = "$f dark=${c.isDark} $pattern at $x,$y"
+                val name = "$f dark=${c.isDark} $pattern at $x,$y accent ${Palettes.toHex(plain.accent)}"
                 assertTrue("$name text ${ThemeColors.contrast(c.text, behind)}", ThemeColors.contrast(c.text, behind) >= 4.5)
                 assertTrue("$name text on a panel", ThemeColors.contrast(c.text, panel) >= 4.5)
                 assertTrue("$name quiet text on a panel ${ThemeColors.contrast(c.textMuted, panel)}", ThemeColors.contrast(c.textMuted, panel) >= 4.0)
@@ -137,21 +141,56 @@ class ReadabilityTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LauncherIconTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val pm = context.packageManager
+    private fun shown() = pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0).map { it.activityInfo.name }
+    private fun wear(theme: ThemeFamily, mode: DarkModePref, accent: String, background: String) = AppSettings(
+        themeFamily = theme, darkMode = mode,
+        colorOverrides = listOf("DARK", "LIGHT").filter { mode == DarkModePref.SYSTEM || it == mode.name }.flatMap { listOf("$theme.$it.ACCENT" to accent, "$theme.$it.BACKGROUND" to background) }.toMap(),
+    )
+
     @Test
     fun switchingThemeSwitchesTheLauncherEntry() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val pm = context.packageManager
-        fun state(f: ThemeFamily) = pm.getComponentEnabledSetting(ComponentName(context, LauncherIcon.aliasFor(f)))
-        LauncherIcon.apply(context, ThemeFamily.CANDY_PINK)
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(ThemeFamily.CANDY_PINK))
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(ThemeFamily.DARK_ACADEMIA))
-        // Whichever theme it is, its own icon shows and no other.
-        for (want in listOf(ThemeFamily.ABYSS, ThemeFamily.RIBBON, ThemeFamily.DARK_ACADEMIA)) {
-            LauncherIcon.apply(context, want)
-            ThemeFamily.entries.forEach { f ->
-                assertEquals("$want $f", if (f == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(f))
-            }
-            assertEquals(1, pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0).size)
+        for (want in listOf(ThemeFamily.CANDY_PINK, ThemeFamily.ABYSS, ThemeFamily.RIBBON, ThemeFamily.DARK_ACADEMIA)) {
+            LauncherIcon.apply(context, AppSettings(themeFamily = want))
+            assertEquals(listOf(LauncherIcon.aliasFor(want)), shown())
         }
+    }
+
+    @Test
+    fun pickedColoursGetTheClosestIcon() {
+        val candy = ThemeFamily.CANDY_PINK
+        for ((accent, background, icon) in listOf(
+            Triple("#FF430F", "#0D0706", "DarkEmber"), Triple("#A45CFF", "#120824", "DarkViolet"), Triple("#2BD9A4", "#061018", "DarkMint"), Triple("#5AA2FF", "#0F141B", "DarkBlue"),
+            Triple("#FF3DA5", "#0B0B2B", "DarkPink"), Triple("#0B5FA5", "#E3F0F7", "LightBlue"), Triple("#FFE14A", "#0F141B", "DarkYellow"),
+        )) {
+            LauncherIcon.apply(context, wear(candy, if (icon.startsWith("Dark")) DarkModePref.DARK else DarkModePref.LIGHT, accent, background))
+            assertEquals(listOf("com.stoicstrides.exercitium.Launcher$icon"), shown())
+        }
+        // Every ready-made theme brings one in its own colours.
+        for ((theme, icon) in listOf(ReadyTheme.LAVA to "DarkEmber", ReadyTheme.ALIEN to "DarkViolet", ReadyTheme.NORTHERN_LIGHTS to "DarkMint", ReadyTheme.STORM to "DarkBlue", ReadyTheme.ARCADE to "DarkPink", ReadyTheme.TOADSTOOL to "DarkRed", ReadyTheme.GLACIER to "LightBlue")) {
+            LauncherIcon.apply(context, AppSettings().wearing(theme))
+            assertEquals(listOf("com.stoicstrides.exercitium.Launcher$icon"), shown())
+        }
+        // Following the phone, it stays put, and putting the colours back puts the icon back.
+        assertEquals("com.stoicstrides.exercitium.LauncherDarkEmber", LauncherIcon.aliasFor(wear(candy, DarkModePref.SYSTEM, "#FF430F", "#0D0706")))
+        LauncherIcon.apply(context, AppSettings(themeFamily = candy))
+        assertEquals(listOf(LauncherIcon.aliasFor(candy)), shown())
+    }
+
+    /** Someone updating with the pink icon showing gets exactly one icon, whatever they do next. */
+    @Test
+    fun updatingFromAnOlderVersionLeavesOneIcon() {
+        context.getSharedPreferences("launcher_icon", Context.MODE_PRIVATE).edit().putString("family", "CANDY_PINK").commit()
+        pm.setComponentEnabledSetting(ComponentName(context, LauncherIcon.aliasFor(ThemeFamily.CANDY_PINK)), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0)
+        pm.setComponentEnabledSetting(ComponentName(context, LauncherIcon.aliasFor(ThemeFamily.DARK_ACADEMIA)), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0)
+        LauncherIcon.apply(context, wear(ThemeFamily.CANDY_PINK, DarkModePref.DARK, "#FF430F", "#0D0706"))
+        assertEquals(listOf("com.stoicstrides.exercitium.LauncherDarkEmber"), shown())
+    }
+
+    /** Every icon the app might ask for is really there. */
+    @Test
+    fun everyIconExists() = LauncherIcon.all.forEach {
+        assertTrue(it, pm.getActivityInfo(ComponentName(context.packageName, it), PackageManager.MATCH_DISABLED_COMPONENTS).icon != 0)
     }
 }

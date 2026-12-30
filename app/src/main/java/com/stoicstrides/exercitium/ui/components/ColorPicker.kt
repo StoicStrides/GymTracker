@@ -1,5 +1,8 @@
 package com.stoicstrides.exercitium.ui.components
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,11 +43,12 @@ import com.stoicstrides.exercitium.ui.theme.Ex
 import com.stoicstrides.exercitium.ui.theme.Palettes
 
 /**
- * Pick an accent: drag in the square (richness and brightness) and along the hue bar,
+ * Pick a colour: drag in the square (richness and brightness) and along the hue bar,
  * or type a hex code. "Theme colour" goes back to the theme's own.
  */
 @Composable
 fun ColorPickerDialog(
+    title: String,
     initial: Color,
     themeDefault: Color,
     onDismiss: () -> Unit,
@@ -56,7 +60,8 @@ fun ColorPickerDialog(
     var value by remember { mutableFloatStateOf(start[2]) }
     val current = Color.hsv(hue, sat, value)
     var hexText by remember { mutableStateOf(Palettes.toHex(initial)) }
-    var typing by remember { mutableStateOf(false) }
+    // The code stands exactly as it is until something's dragged, since working it out from the square can be one off.
+    var typing by remember { mutableStateOf(true) }
     val shownHex = if (typing) hexText else Palettes.toHex(current)
     val hexValid = Palettes.parseHex(shownHex) != null
     val c = Ex.colors
@@ -72,7 +77,7 @@ fun ColorPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surfaceRaised,
-        title = { Text("Accent colour", style = Ex.type.title, color = c.text) },
+        title = { Text(title, style = Ex.type.title, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Saturation (left to right) and brightness (bottom to top) for the current hue.
@@ -150,6 +155,8 @@ fun ColorPickerDialog(
                         label = { Text("Hex code") },
                         singleLine = true,
                         isError = !hexValid,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { Palettes.parseHex(shownHex)?.let { onPick(Palettes.toHex(it)) } }),
                         textStyle = Ex.type.body.copy(fontFamily = FontFamily.Monospace, color = c.text),
                         modifier = Modifier.weight(1f),
                     )
@@ -163,7 +170,8 @@ fun ColorPickerDialog(
                                 .background(preset)
                                 .border(1.dp, c.outline, CircleShape)
                                 .clickable {
-                                    typing = false
+                                    typing = true
+                                    hexText = Palettes.toHex(preset)
                                     setFrom(preset)
                                 },
                         )

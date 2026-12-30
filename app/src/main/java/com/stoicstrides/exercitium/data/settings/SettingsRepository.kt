@@ -50,6 +50,9 @@ class SettingsRepository(context: Context) {
         val accentHex = stringPreferencesKey("accent_hex")
         val candyPattern = stringPreferencesKey("candy_pattern")
         val colorOverrides = stringPreferencesKey("color_overrides")
+        val themeNames = stringPreferencesKey("theme_names")
+        val ready = stringPreferencesKey("theme_ready")
+        val themePatterns = stringPreferencesKey("theme_patterns")
         val weightSteps = stringPreferencesKey("weight_steps")
         val countIn = intPreferencesKey("count_in")
         val stopOffset = intPreferencesKey("stop_offset")
@@ -105,6 +108,13 @@ class SettingsRepository(context: Context) {
             colorOverrides = this[Keys.colorOverrides]?.let { json ->
                 runCatching { Json.decodeFromString(overridesSerializer, json) }.getOrNull()
             } ?: emptyMap(),
+            ready = ReadyTheme.entries.firstOrNull { it.name == this[Keys.ready] },
+            themePatterns = this[Keys.themePatterns]?.let { json ->
+                runCatching { Json.decodeFromString(overridesSerializer, json) }.getOrNull()
+            } ?: emptyMap(),
+            themeNames = this[Keys.themeNames]?.let { json ->
+                runCatching { Json.decodeFromString(overridesSerializer, json) }.getOrNull()
+            } ?: emptyMap(),
             weightStepsKg = this[Keys.weightSteps]?.let { csv ->
                 csv.split(',').mapNotNull { it.trim().toDoubleOrNull() }.filter { it > 0 }.distinct().sorted()
             } ?: d.weightStepsKg,
@@ -150,6 +160,9 @@ class SettingsRepository(context: Context) {
         if (hex != null) this[Keys.accentHex] = hex else remove(Keys.accentHex)
         this[Keys.candyPattern] = s.candyPattern.name
         this[Keys.colorOverrides] = Json.encodeToString(overridesSerializer, s.colorOverrides)
+        this[Keys.ready] = s.ready?.name ?: ""
+        this[Keys.themePatterns] = Json.encodeToString(overridesSerializer, s.themePatterns)
+        this[Keys.themeNames] = Json.encodeToString(overridesSerializer, s.themeNames)
         this[Keys.weightSteps] = s.weightStepsKg.joinToString(",")
         this[Keys.countIn] = s.countInSeconds
         this[Keys.stopOffset] = s.stopOffsetSeconds

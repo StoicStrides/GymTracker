@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does a set in every theme, plain and in liquid glass, on a real Android system, and takes pictures.
 Shares its tools with device.py. Made-up data only."""
-import os, sys
+import os, re, sys
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "device.py")).read()
 exec(src.split("def killed_dark_doze")[0])
 
@@ -44,7 +44,7 @@ sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh("settings put global animator_duration_scale 1; settings put global window_animation_scale 1; settings put global transition_animation_scale 1")
 clear_log()
 glass_on = False
-THEMES = (os.environ.get("LOOKS") or "Dark academia,Candy pink,Abyss,Ribbon").split(",")
+THEMES = (os.environ.get("LOOKS") or "Dark academia,Candy pink,Abyss,Ribbon,Lava,Toadstool,Sorbet").split(",")
 
 def alive(where):
     """An emulator that has gone away says why, in its own log and the machine's."""
@@ -85,6 +85,27 @@ for glass in (False, True):
         except Exception as e:
             result(name, False, repr(e))
         alive(name)
+# Renaming, the colour boxes, and the app icon that follows the colours.
+try:
+    launch(); tap("Settings"); time.sleep(1); tap("Storm"); time.sleep(1)
+    for _ in range(4):
+        if tap("Change", tries=1): break
+        sh("input swipe 540 1700 540 1100 300"); time.sleep(1)
+    tap("Rename"); time.sleep(1)
+    sh(f"dumpsys gfxinfo {PKG} reset"); time.sleep(6)
+    drawn_idle = int((re.findall(r"Total frames rendered: (\d+)", sh(f"dumpsys gfxinfo {PKG}")) or ["0"])[0])
+    result("the rename box rests when it's left alone", drawn_idle < 60, f"{drawn_idle} frames in 6 s")
+    sh("input text Thunder"); time.sleep(1); tap("Save"); time.sleep(1); w = words(); shot("renamed")
+    result("a theme can be renamed", "Thunder" in w and "Was Storm" in w, w[:300])
+    tap("Background"); time.sleep(1); w = words(); shot("colour-box")
+    result("a colour box is headed with its own name", "Accent colour" not in w and "#0F141B" in w, w[:300])
+    tap("Cancel"); time.sleep(1); home(); time.sleep(3)
+    icons = sh(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}")
+    on = re.findall(r"\.?Launcher\w+", icons)
+    result("one app icon, in the theme's colours", len(on) == 1 and on[0].endswith("LauncherDarkBlue"), icons[-300:])
+    launch(); result("and it opens the app", "Settings" in words(), "")
+except Exception as e:
+    result("renaming and icon", False, repr(e))
 drawn()
 bad = crashes()
 result("nothing crashed", not bad, str(bad)[:1500])

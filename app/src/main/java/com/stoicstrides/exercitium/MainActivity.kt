@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.stoicstrides.exercitium.data.settings.DarkModePref
 import com.stoicstrides.exercitium.ui.AppRoot
 import com.stoicstrides.exercitium.ui.MainViewModel
 import com.stoicstrides.exercitium.ui.theme.ExercitiumTheme
@@ -71,13 +70,9 @@ class MainActivity : ComponentActivity() {
             val settings = loaded
             if (settings != null) {
                 val systemDark = isSystemInDarkTheme()
-                val dark = when (settings.darkMode) {
-                    DarkModePref.SYSTEM -> systemDark
-                    DarkModePref.LIGHT -> false
-                    DarkModePref.DARK -> true
-                }
+                val dark = settings.isDark(systemDark)
                 val colors = remember(settings, dark) { ThemeColors.resolve(settings, dark) }
-                currentFamily = settings.themeFamily
+                currentSettings = settings
                 val barsDark = colors.isDark
                 DisposableEffect(barsDark) {
                     val style = if (barsDark) {
@@ -91,9 +86,9 @@ class MainActivity : ComponentActivity() {
                 val glassy = settings.glass && glassPossible
                 ExercitiumTheme(
                     family = settings.themeFamily,
-                    colors = if (glassy) colors.forGlass() else colors,
+                    colors = if (glassy) colors.forGlass(ThemeColors.overridesFor(settings, dark).keys) else colors,
                     reducedMotion = reducedMotion,
-                    pattern = settings.candyPattern,
+                    pattern = settings.pattern(),
                     glass = glassy,
                     alive = settings.effects,
                 ) {
@@ -125,12 +120,12 @@ class MainActivity : ComponentActivity() {
 
     private fun Intent.workoutExtra(): Long? = getLongExtra(EXTRA_OPEN_WORKOUT, -1L).takeIf { it > 0 }
 
-    /** The launcher icon follows the theme. It is switched when leaving the app, so it never interrupts. */
-    private var currentFamily: ThemeFamily? = null
+    /** The launcher icon follows the theme and its colours. It is switched when leaving the app, so it never interrupts. */
+    private var currentSettings: com.stoicstrides.exercitium.data.settings.AppSettings? = null
 
     override fun onStop() {
         super.onStop()
-        currentFamily?.let { LauncherIcon.apply(this, it) }
+        currentSettings?.let { LauncherIcon.apply(this, it) }
     }
 
     override fun onDestroy() {

@@ -11,7 +11,7 @@ enum class ColorRole(val label: String, val hint: String) {
     BACKGROUND("Background", "Behind everything"),
     SURFACE("Panels", "Cards and bars"),
     SURFACE_RAISED("Pop-ups and boxes", "Dialogs, set rows and the timer bar"),
-    OUTLINE("Edges", "Borders, lines and Candy pink's pattern"),
+    OUTLINE("Edges", "Borders, lines and the background pattern"),
     TEXT("Text", "Main writing"),
     TEXT_MUTED("Quiet text", "Hints, dates and labels"),
     ICON("Icons", "Back, menu and tab icons"),
@@ -55,16 +55,20 @@ private fun ExColors.with(role: ColorRole, c: Color): ExColors = when (role) {
 object ThemeColors {
 
     /** Overrides are kept per theme and per mode: "CANDY_PINK.DARK.BACKGROUND" -> "#2E1027". */
-    fun key(family: ThemeFamily, dark: Boolean, role: ColorRole) = "${family.name}.${if (dark) "DARK" else "LIGHT"}.${role.name}"
+    fun key(family: ThemeFamily, dark: Boolean, role: ColorRole) = key(family.name, dark, role)
+    fun key(theme: String, dark: Boolean, role: ColorRole) = "$theme.${if (dark) "DARK" else "LIGHT"}.${role.name}"
 
     fun overridesFor(settings: AppSettings, dark: Boolean): Map<ColorRole, Color> =
         ColorRole.entries.mapNotNull { r ->
-            Palettes.parseHex(settings.colorOverrides[key(settings.themeFamily, dark, r)])?.let { r to it }
+            Palettes.parseHex(settings.colorOverrides[key(settings.themeKey, dark, r)])?.let { r to it }
         }.toMap()
+
+    /** The theme's colours as they come. */
+    fun original(settings: AppSettings, dark: Boolean): ExColors = settings.ready?.let { Palettes.of(it) } ?: Palettes.of(settings.themeFamily, dark)
 
     /** The theme's colours with this phone's changes applied. */
     fun resolve(settings: AppSettings, dark: Boolean): ExColors {
-        val base = Palettes.of(settings.themeFamily, dark)
+        val base = original(settings, dark)
         val legacy = Palettes.parseHex(settings.accentHex)?.let { Palettes.withAccent(base, settings.themeFamily, it) } ?: base
         return apply(legacy, settings.themeFamily, overridesFor(settings, dark))
     }

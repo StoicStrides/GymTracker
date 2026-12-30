@@ -1,5 +1,6 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.data.settings.ReadyTheme
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -61,6 +62,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
 open class WalkthroughTest {
     /** The same walks are taken again with liquid glass on: see [GlassWalkthroughTest]. */
+    @org.junit.Before
+    fun shadersForThisRenderer() = spellForTests()
+
     protected open val glass = false
 
     @get:Rule
@@ -482,6 +486,78 @@ open class WalkthroughTest {
         text("Skip").performClick()
         run(900)
         ring("START")
+    }
+
+    /** Every colour's own name, the code that was typed still there afterwards, and a new name for the theme. */
+    @Test
+    fun coloursKeepWhatWasPicked() = open(AppSettings(themeFamily = ThemeFamily.CANDY_PINK, darkMode = DarkModePref.DARK)) { _ ->
+        text("Settings").performClick()
+        run(900)
+        text("Change").performClick()
+        run(900)
+        assertTrue("no false alarm", gone("Hard to read"))
+        text("Rename").performClick()
+        run(600)
+        picture("rename")
+        text("Save").performClick()
+        run(700)
+        // Typing a name is tried on real Android (stress/looks.py): this renderer never finishes laying out the box once it's typed in.
+        runBlocking { app.container.settings.update { it.withThemeName("Bubblegum") } }
+        run(700)
+        text("Bubblegum · dark")
+        text("Was Candy pink")
+        picture("renamed")
+        for ((label, hex) in listOf("Panels" to "#1B100E", "Quiet text" to "#D2A898", "Icons" to "#FF9440", "Text on accent" to "#1F0500")) {
+            reach(label).performClick()
+            run(600)
+            assertTrue("$label is what the box says", gone("Accent colour"))
+            find(hasSetTextAction()).performTextReplacement(hex)
+            run(200)
+            if (label == "Icons") picture("colour-box")
+            text("Use this").performClick()
+            run(700)
+            reach("$label •")
+            text(hex)
+            // Opened and saved again, it doesn't drift.
+            reach("$label •").performClick()
+            run(600)
+            text("Use this").performClick()
+            run(700)
+            text(hex)
+            assertEquals(hex, app.container.settings.let { runBlocking { it.current() } }.colorOverrides["CANDY_PINK.DARK." + when (label) { "Icons" -> "ICON"; "Quiet text" -> "TEXT_MUTED"; "Panels" -> "SURFACE"; else -> "ON_ACCENT" }])
+        }
+        picture("colours")
+        described("Back").performClick()
+        run(900)
+        text("Bubblegum")
+        assertTrue(gone("Candy pink"))
+        picture("picker")
+        // A ready-made theme is one tap, and stays when you come back.
+        reach("Northern lights").performClick()
+        run(700)
+        text("Northern lights is always dark.")
+        picture("northern-picker")
+        reach("Sorbet").performClick()
+        run(700)
+        text("Sorbet is always light.")
+        assertEquals(ReadyTheme.SORBET, runBlocking { app.container.settings.current() }.ready)
+        reach("Dark academia").performClick()
+        run(500)
+        assertEquals(null, runBlocking { app.container.settings.current() }.ready)
+    }
+
+    /** Every ready-made theme through a set and its rest. */
+    @Test
+    fun readyThemes() {
+        for (theme in ReadyTheme.entries) open(AppSettings(countInSeconds = 0, weightPicker = WeightPicker.STACK).wearing(theme)) { _ ->
+            val k = theme.name.lowercase().replace('_', '-')
+            picture("ready-$k-today")
+            text("Resume").performClick()
+            run(900)
+            text("Chest press").performClick()
+            run(1500)
+            picture("ready-$k-set")
+        }
     }
 
     @Test

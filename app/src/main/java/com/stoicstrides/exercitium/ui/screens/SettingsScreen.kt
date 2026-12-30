@@ -78,30 +78,34 @@ fun SettingsScreen(
 
         ExCard(title = "Appearance") {
             FieldLabel("Theme")
-            ThemeGrid(settings) { v -> onChange { it.copy(themeFamily = v) } }
+            ThemeGrid(settings, onChange)
             GlassRow(settings.glass) { v -> onChange { it.copy(glass = v) } }
             FieldLabel("Mode")
-            SegmentedChoice(
-                options = DarkModePref.entries,
-                current = settings.darkMode,
-                label = {
-                    when (it) {
-                        DarkModePref.SYSTEM -> "Phone"
-                        DarkModePref.LIGHT -> "Light"
-                        DarkModePref.DARK -> "Dark"
-                    }
-                },
-                onSelect = { v -> onChange { it.copy(darkMode = v) } },
-            )
-            MutedText("Phone follows the phone's own light or dark setting.")
+            if (settings.ready != null) {
+                MutedText("${settings.themeName} is always ${if (settings.ready.dark) "dark" else "light"}.")
+            } else {
+                SegmentedChoice(
+                    options = DarkModePref.entries,
+                    current = settings.darkMode,
+                    label = {
+                        when (it) {
+                            DarkModePref.SYSTEM -> "Phone"
+                            DarkModePref.LIGHT -> "Light"
+                            DarkModePref.DARK -> "Dark"
+                        }
+                    },
+                    onSelect = { v -> onChange { it.copy(darkMode = v) } },
+                )
+                MutedText("Phone follows the phone's own light or dark setting.")
+            }
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Colours", style = Ex.type.body, color = Ex.colors.text, modifier = Modifier.weight(1f))
                 ExButton("Change", onClick = onOpenColours, kind = ButtonKind.Quiet)
             }
-            MutedText("Background, text, icons, accent and more. Each theme and mode keeps its own.")
+            MutedText("Background, text, icons, accent and more, and the theme's name. Each theme and mode keeps its own colours.")
             if (settings.themeFamily == ThemeFamily.CANDY_PINK) {
                 FieldLabel("Pattern")
-                PatternGrid(settings.candyPattern) { p -> onChange { it.copy(candyPattern = p) } }
+                PatternGrid(settings.pattern()) { p -> onChange { it.withPattern(p) } }
             }
         }
 
@@ -340,14 +344,15 @@ private fun PatternGrid(current: CandyPattern, onPick: (CandyPattern) -> Unit) {
 
 /** Each theme shown in its own colours and lettering. */
 @Composable
-private fun ThemeGrid(settings: AppSettings, onPick: (ThemeFamily) -> Unit) {
+private fun ThemeGrid(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val dark = Ex.colors.isDark
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ThemeFamily.entries.chunked(2).forEach { pair ->
+        val themes = remember(settings.copy(ready = null, themeFamily = ThemeFamily.DARK_ACADEMIA)) { ThemeFamily.entries.map { settings.wearing(it) } + com.stoicstrides.exercitium.data.settings.ReadyTheme.entries.map { settings.wearing(it) } }
+        themes.chunked(2).forEach { pair ->
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { f ->
-                    val t = remember(settings.colorOverrides, settings.accentHex, dark, f) { com.stoicstrides.exercitium.ui.theme.ThemeColors.resolve(settings.copy(themeFamily = f), dark) }
-                    val on = f == settings.themeFamily
+                    val t = remember(f, dark) { com.stoicstrides.exercitium.ui.theme.ThemeColors.resolve(f, f.isDark(dark)) }
+                    val on = f.themeKey == settings.themeKey
                     val shape = RoundedCornerShape(16.dp)
                     androidx.compose.foundation.layout.Row(
                         Modifier
@@ -358,14 +363,14 @@ private fun ThemeGrid(settings: AppSettings, onPick: (ThemeFamily) -> Unit) {
                             .border(if (on) 2.5.dp else 1.dp, if (on) Ex.colors.accent else t.outline, shape)
                             .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) {
                                 com.stoicstrides.exercitium.ui.theme.Buzz.firm()
-                                onPick(f)
+                                onChange { s -> f.ready?.let { s.wearing(it) } ?: s.wearing(f.themeFamily) }
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        androidx.compose.foundation.layout.Box(Modifier.size(16.dp).background(t.accent, androidx.compose.foundation.shape.CircleShape))
-                        Text(f.label, style = remember(f) { com.stoicstrides.exercitium.ui.theme.typeFor(f) }.label, color = t.text)
+                        androidx.compose.foundation.layout.Box(Modifier.size(16.dp).background(t.accent, androidx.compose.foundation.shape.CircleShape).padding(start = 9.dp, top = 9.dp).background(t.selection, androidx.compose.foundation.shape.CircleShape))
+                        Text(f.themeName, style = remember(f.themeFamily) { com.stoicstrides.exercitium.ui.theme.typeFor(f.themeFamily) }.label, color = t.text)
                     }
                 }
             }

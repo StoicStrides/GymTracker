@@ -1,5 +1,9 @@
 package com.stoicstrides.exercitium
 
+import com.stoicstrides.exercitium.data.settings.CandyPattern
+import com.stoicstrides.exercitium.data.settings.ReadyTheme
+import com.stoicstrides.exercitium.data.settings.CelebrationStyle
+import com.stoicstrides.exercitium.data.settings.ThemeFamily
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -76,6 +80,41 @@ class StressTimerTest {
 
     @After
     fun tearDown() = db.close()
+
+    @Test
+    fun glassAndCelebrationsAreRemembered() = runBlocking {
+        settings.update { it.copy(themeFamily = ThemeFamily.ABYSS, glass = true).withPbStyle(CelebrationStyle.BUBBLES).withFinishStyle(CelebrationStyle.OFF) }
+        settings.update { it.copy(themeFamily = ThemeFamily.RIBBON).withFinishStyle(CelebrationStyle.HEART_BURST) }
+        val back = SettingsRepository(context).current()
+        assertTrue(back.glass)
+        assertEquals(CelebrationStyle.HEART_BURST, back.finishStyle())
+        assertEquals(CelebrationStyle.BIG_BOW, back.pbStyle())
+        assertEquals(CelebrationStyle.BUBBLES to CelebrationStyle.OFF, back.copy(themeFamily = ThemeFamily.ABYSS).let { it.pbStyle() to it.finishStyle() })
+    }
+
+    @Test
+    fun readyThemesNamesAndPatternsAreRemembered() = runBlocking {
+        val hers = mapOf("CANDY_PINK.DARK.ACCENT" to "#FF430F")
+        settings.update { it.wearing(ThemeFamily.CANDY_PINK).copy(colorOverrides = hers, candyPattern = CandyPattern.BOWS).withThemeName("  Bubblegum \n") }
+        settings.update { it.wearing(ReadyTheme.LAVA).withThemeName("Volcano").withPattern(CandyPattern.HEARTS) }
+        val back = SettingsRepository(context).current()
+        assertEquals(ReadyTheme.LAVA, back.ready)
+        assertEquals("Volcano", back.themeName)
+        assertEquals(CandyPattern.HEARTS, back.pattern())
+        assertTrue(back.isDark(false))
+        // Candy pink is just as it was left.
+        val candy = back.wearing(ThemeFamily.CANDY_PINK)
+        assertEquals("Bubblegum", candy.themeName)
+        assertEquals(CandyPattern.BOWS, candy.pattern())
+        assertEquals(hers, candy.colorOverrides)
+        assertEquals("Alien", back.wearing(ReadyTheme.ALIEN).themeName)
+        val file = com.stoicstrides.exercitium.data.settings.AppSettings.serializer()
+        assertEquals(back, kotlinx.serialization.json.Json.decodeFromString(file, kotlinx.serialization.json.Json.encodeToString(file, back)))
+        assertEquals("Lava", back.withThemeName(" ").themeName)
+        assertEquals(24, back.withThemeName("x".repeat(80)).themeName.length)
+        settings.update { it.wearing(ThemeFamily.DARK_ACADEMIA) }
+        assertEquals(null, SettingsRepository(context).current().ready)
+    }
 
     /** What a new process gets: the same saved timers, nothing in memory. */
     private fun fresh() = TimerController(context, repo, settings, { now })

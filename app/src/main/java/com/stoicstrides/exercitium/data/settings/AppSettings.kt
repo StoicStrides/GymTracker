@@ -39,6 +39,25 @@ enum class CelebrationStyle(val label: String, val family: ThemeFamily?, val for
         (theme == ThemeFamily.RIBBON && (this == CONFETTI || this == HEART_BURST || this == SPARKLES))
 }
 
+/**
+ * Themes that are a set of colours over one of the styles above, always dark or always light.
+ * [colours] are in the order of the Colours page: background, panels, pop-ups, edges, text, quiet text, icons,
+ * accent, text on accent, selection, text on selection, warnings.
+ */
+enum class ReadyTheme(val label: String, val style: ThemeFamily, val dark: Boolean, val pattern: CandyPattern, val colours: String, val gentle: Boolean = false) {
+    LAVA("Lava", ThemeFamily.CANDY_PINK, dark = true, CandyPattern.BUBBLES, "0D0706 1B100E 2B1814 B5330A FFF0E0 D2A898 FF9440 FF430F 1F0500 FFC21F 2A1500 FF9DB5"),
+    ALIEN("Alien", ThemeFamily.CANDY_PINK, dark = true, CandyPattern.STARS, "120824 1E1038 2A184C 5B3A9E F1E9FF B9A3E3 C79BFF A45CFF 16042B 9DFF3C 122200 FF6B7D"),
+    NORTHERN_LIGHTS("Northern lights", ThemeFamily.CANDY_PINK, dark = true, CandyPattern.STARS, "061018 0C1B26 132836 27505F F0FFFB C4E3DF 7FE9D0 26CC99 03231A A78BFF 140A33 FF7F8E"),
+    ARCADE("Arcade", ThemeFamily.CANDY_PINK, dark = true, CandyPattern.GINGHAM, "0B0B2B 15153F 202056 4343A8 F3F0FF CBC7F7 5CE9FF FF3DA5 2A0018 29E3FF 00232B FFB03D"),
+    TOADSTOOL("Toadstool", ThemeFamily.DARK_ACADEMIA, dark = true, CandyPattern.STARS, "101A12 1A2819 253722 4F6B41 F8F0DC B9BF9C E8D9AE F0604F 240503 F3E3BE 2A1A0C FFC04A"),
+    STORM("Storm", ThemeFamily.CANDY_PINK, dark = true, CandyPattern.CLOUDS, "0F141B 19212B 243040 47596F EEF4FA B9C8D8 C4D6E8 5AA2FF 051A33 FFE14A 211C00 FF7B6B"),
+    SORBET("Sorbet", ThemeFamily.CANDY_PINK, dark = false, CandyPattern.BUBBLES, "FFF0E3 FFFAF4 FFFFFF FFB98F 5A1F2B 94505A C2385C D42E5F FFFFFF FFC04D 4A2300 A34700", gentle = true),
+    GLACIER("Glacier", ThemeFamily.DARK_ACADEMIA, dark = false, CandyPattern.STARS, "E3F0F7 F5FBFE FFFFFF 9CC4DA 0F2F45 3F6379 1B5E86 0B5FA5 FFFFFF FF8A5C 331000 B3261E");
+}
+
+/** Short enough to fit the theme picker. */
+const val THEME_NAME_MAX = 24
+
 /** Candy pink's background print. */
 enum class CandyPattern(val label: String) {
     BOWS("Bows"), BUBBLES("Bubbles"), HEARTS("Hearts"), CLOUDS("Clouds"),
@@ -68,6 +87,12 @@ data class AppSettings(
     val candyPattern: CandyPattern = CandyPattern.POLKA_DOTS,
     /** This phone's colour changes, per theme and mode ("CANDY_PINK.DARK.BACKGROUND" to "#RRGGBB"). */
     val colorOverrides: Map<String, String> = emptyMap(),
+    /** The ready-made theme in use, or null for [themeFamily] as it comes. When there is one, [themeFamily] is its style. */
+    val ready: ReadyTheme? = null,
+    /** Patterns picked for ready-made themes ("LAVA" to "HEARTS"). [candyPattern] is Candy pink's own. */
+    val themePatterns: Map<String, String> = emptyMap(),
+    /** Names given to themes ("CANDY_PINK" to "Bubblegum"). A theme without one keeps its own. */
+    val themeNames: Map<String, String> = emptyMap(),
     /** Weights the steppers move between, in kg (a Matrix machine stack by default). Empty: plain steps. */
     val weightStepsKg: List<Double> = MATRIX_STACK_KG,
     /** Seconds of "3, 2, 1" before a set's timer starts. */
@@ -107,7 +132,7 @@ data class AppSettings(
     fun withWeightRemoved(exerciseId: Long, kg: Double, at: Long?): AppSettings =
         copy(removedWeights = if (at == null) removedWeights - weightKey(exerciseId, kg) else removedWeights + (weightKey(exerciseId, kg) to at))
 
-    private val quiet: Boolean get() = themeFamily.soft
+    val quiet: Boolean get() = ready?.gentle ?: themeFamily.soft
     val setFlareOn: Boolean get() = effects && (setFlare ?: !quiet)
     val restLightOn: Boolean get() = effects && (restLight ?: !quiet)
     val platesLiftOn: Boolean get() = effects && (platesLift ?: !quiet)
@@ -115,6 +140,29 @@ data class AppSettings(
 
 
     /** The celebration chosen for a personal best, even while effects are off. */
+    /** What this theme's own colours, name and pattern are kept under. */
+    val themeKey: String get() = ready?.name ?: themeFamily.name
+    val themeLabel: String get() = ready?.label ?: themeFamily.label
+    val themeName: String get() = themeNames[themeKey]?.takeIf { it.isNotBlank() } ?: themeLabel
+
+    fun wearing(theme: ThemeFamily): AppSettings = copy(themeFamily = theme, ready = null)
+    fun wearing(theme: ReadyTheme): AppSettings = copy(themeFamily = theme.style, ready = theme)
+
+    fun isDark(phoneIsDark: Boolean): Boolean = ready?.dark ?: when (darkMode) {
+        DarkModePref.SYSTEM -> phoneIsDark
+        DarkModePref.LIGHT -> false
+        DarkModePref.DARK -> true
+    }
+
+    fun pattern(): CandyPattern = ready?.let { r -> CandyPattern.entries.firstOrNull { it.name == themePatterns[r.name] } ?: r.pattern } ?: candyPattern
+    fun withPattern(p: CandyPattern): AppSettings = ready?.let { copy(themePatterns = themePatterns + (it.name to p.name)) } ?: copy(candyPattern = p)
+
+    /** Gives the theme in use a new name. An empty one, or its own, puts the original back. */
+    fun withThemeName(name: String): AppSettings {
+        val clean = name.replace(Regex("\\s+"), " ").trim().take(THEME_NAME_MAX).trim()
+        return copy(themeNames = if (clean.isEmpty() || clean == themeLabel) themeNames - themeKey else themeNames + (themeKey to clean))
+    }
+
     fun pbStyle(): CelebrationStyle = when (themeFamily) {
         ThemeFamily.DARK_ACADEMIA -> pbStyleAcademia
         ThemeFamily.CANDY_PINK -> pbStyleCandy
